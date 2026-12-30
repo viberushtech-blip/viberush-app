@@ -4,7 +4,7 @@ import { fileURLToPath, URL } from 'node:url';
 
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => ({
-  base: mode === 'github-pages' ? '/viberush-app/' : '/',
+  base: '/',
   plugins: [react()],
   resolve: {
     alias: {
