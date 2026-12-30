@@ -1,5 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Heart, Home, Plus, Share2, User, Volume2, VolumeX, Compass } from 'lucide-react';
+import {
+  ChevronRight,
+  Compass,
+  FileText,
+  Heart,
+  Home,
+  Repeat,
+  Settings,
+  Share2,
+  ShieldCheck,
+  Trash2,
+  User,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react';
+
+const APP_VERSION = '1.0.0';
 
 interface VibeVideo {
   id: number;
@@ -35,6 +52,23 @@ function formatCount(n: number): string {
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
   if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`;
   return String(n);
+}
+
+function loadLikes(): number[] {
+  try {
+    const raw = localStorage.getItem('vr_likes');
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+function loadUsername(): string {
+  try {
+    return localStorage.getItem('vr_user') ?? '';
+  } catch {
+    return '';
+  }
 }
 
 interface VideoItemProps {
@@ -165,46 +199,60 @@ function ExploreScreen({ videos, onSelect }: ExploreScreenProps) {
 }
 
 interface ProfileScreenProps {
+  username: string;
   videos: VibeVideo[];
   likedIds: number[];
   onSelect: (index: number) => void;
+  onOpenSettings: () => void;
 }
 
-function ProfileScreen({ videos, likedIds, onSelect }: ProfileScreenProps) {
+function ProfileScreen({ username, videos, likedIds, onSelect, onOpenSettings }: ProfileScreenProps) {
   const likedVideos = videos.filter((v) => likedIds.includes(v.id));
   return (
-    <div className="flex h-full w-full flex-col items-center overflow-y-auto px-6 pt-20 text-white">
-      <div className="flex h-20 w-20 items-center justify-center rounded-full bg-neutral-800">
-        <User className="h-10 w-10 text-neutral-400" />
-      </div>
-      <h2 className="mt-4 text-lg font-bold">Tu perfil</h2>
-      <p className="mt-1 text-sm text-neutral-400">{likedIds.length} me gusta</p>
+    <div className="relative h-full w-full overflow-y-auto pt-14 text-white">
+      <button
+        onClick={onOpenSettings}
+        className="absolute right-4 top-16 flex h-10 w-10 items-center justify-center rounded-full bg-neutral-800/80 transition-colors active:bg-neutral-700"
+        aria-label="Ajustes"
+      >
+        <Settings className="h-5 w-5" />
+      </button>
 
-      <div className="mt-8 grid w-full grid-cols-3 gap-px">
-        {likedVideos.length === 0 ? (
-          <div className="col-span-3 flex flex-col items-center py-16 text-neutral-500">
-            <Heart className="mb-2 h-8 w-8" />
-            <p className="text-sm">Aún no te gusta ningún video</p>
-            <p className="mt-1 text-xs text-neutral-600">Los videos que te gusten aparecerán aquí</p>
-          </div>
-        ) : (
-          likedVideos.map((v) => (
-            <button
-              key={v.id}
-              onClick={() => onSelect(videos.indexOf(v))}
-              className="relative aspect-[9/16] overflow-hidden bg-neutral-900"
-            >
-              <video
-                src={v.src}
-                poster={v.poster ?? undefined}
-                className="absolute inset-0 h-full w-full object-cover"
-                muted
-                playsInline
-                preload="metadata"
-              />
-            </button>
-          ))
-        )}
+      <div className="flex flex-col items-center px-6 pt-8">
+        <div className="flex h-20 w-20 items-center justify-center rounded-full bg-neutral-800">
+          <User className="h-10 w-10 text-neutral-400" />
+        </div>
+        <h2 className="mt-4 text-lg font-bold">{username || 'Tu perfil'}</h2>
+        <p className="mt-1 text-sm text-neutral-400">
+          {likedIds.length} {likedIds.length === 1 ? 'me gusta' : 'me gusta'}
+        </p>
+
+        <div className="mt-8 grid w-full grid-cols-3 gap-px">
+          {likedVideos.length === 0 ? (
+            <div className="col-span-3 flex flex-col items-center py-16 text-neutral-500">
+              <Heart className="mb-2 h-8 w-8" />
+              <p className="text-sm">Aún no te gusta ningún video</p>
+              <p className="mt-1 text-xs text-neutral-600">Los videos que te gusten aparecerán aquí</p>
+            </div>
+          ) : (
+            likedVideos.map((v) => (
+              <button
+                key={v.id}
+                onClick={() => onSelect(videos.indexOf(v))}
+                className="relative aspect-[9/16] overflow-hidden bg-neutral-900"
+              >
+                <video
+                  src={v.src}
+                  poster={v.poster ?? undefined}
+                  className="absolute inset-0 h-full w-full object-cover"
+                  muted
+                  playsInline
+                  preload="metadata"
+                />
+              </button>
+            ))
+          )}
+        </div>
       </div>
     </div>
   );
@@ -224,9 +272,6 @@ function BottomNav({ tab, onTab }: BottomNavProps) {
       <button onClick={() => onTab('explorar')} className="p-2" aria-label="Explorar">
         <Compass className={`h-6 w-6 ${tab === 'explorar' ? 'text-white' : 'text-neutral-500'}`} />
       </button>
-      <button className="flex h-9 w-11 items-center justify-center rounded-md bg-white" aria-label="Subir">
-        <Plus className="h-6 w-6 text-black" />
-      </button>
       <button onClick={() => onTab('perfil')} className="p-2" aria-label="Perfil">
         <User className={`h-6 w-6 ${tab === 'perfil' ? 'text-white' : 'text-neutral-500'}`} />
       </button>
@@ -234,12 +279,225 @@ function BottomNav({ tab, onTab }: BottomNavProps) {
   );
 }
 
+interface SheetProps {
+  title?: string;
+  onClose: () => void;
+  children: React.ReactNode;
+}
+
+function Sheet({ title, onClose, children }: SheetProps) {
+  return (
+    <div className="absolute inset-0 z-30 flex flex-col justify-end">
+      <div className="animate-fade absolute inset-0 bg-black/60" onClick={onClose} />
+      <div className="animate-sheet relative max-h-[85%] overflow-y-auto rounded-t-2xl bg-neutral-900 pb-4 text-white">
+        <div className="sticky top-0 flex items-center justify-between border-b border-white/10 bg-neutral-900 px-4 py-3">
+          <span className="text-base font-bold">{title}</span>
+          <button onClick={onClose} aria-label="Cerrar" className="p-1">
+            <X className="h-5 w-5 text-neutral-400" />
+          </button>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+interface PolicyModalProps {
+  title: string;
+  body: string;
+  onClose: () => void;
+}
+
+function PolicyModal({ title, body, onClose }: PolicyModalProps) {
+  return (
+    <div className="absolute inset-0 z-40 flex items-center justify-center p-6">
+      <div className="animate-fade absolute inset-0 bg-black/70" onClick={onClose} />
+      <div className="relative w-full rounded-2xl bg-neutral-900 p-5 text-white shadow-xl">
+        <div className="flex items-center justify-between">
+          <h3 className="text-base font-bold">{title}</h3>
+          <button onClick={onClose} aria-label="Cerrar" className="p-1">
+            <X className="h-5 w-5 text-neutral-400" />
+          </button>
+        </div>
+        <p className="mt-3 text-sm leading-relaxed text-neutral-300">{body}</p>
+      </div>
+    </div>
+  );
+}
+
+interface ChangeAccountModalProps {
+  current: string;
+  onSave: (name: string) => void;
+  onClose: () => void;
+}
+
+function ChangeAccountModal({ current, onSave, onClose }: ChangeAccountModalProps) {
+  const [name, setName] = useState(current);
+  return (
+    <div className="absolute inset-0 z-40 flex items-center justify-center p-6">
+      <div className="animate-fade absolute inset-0 bg-black/70" onClick={onClose} />
+      <div className="relative w-full rounded-2xl bg-neutral-900 p-5 text-white shadow-xl">
+        <h3 className="text-base font-bold">Cambiar cuenta</h3>
+        <p className="mt-1 text-xs text-neutral-400">Escribe el nombre de la cuenta a la que quieres cambiar.</p>
+        <input
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="Nombre de cuenta"
+          className="mt-4 w-full rounded-lg border border-white/15 bg-neutral-800 px-3 py-2.5 text-sm text-white outline-none focus:border-rose-500"
+        />
+        <div className="mt-4 flex gap-2">
+          <button
+            onClick={onClose}
+            className="flex-1 rounded-lg border border-white/15 py-2.5 text-sm font-semibold text-neutral-300"
+          >
+            Cancelar
+          </button>
+          <button
+            onClick={() => onSave(name.trim())}
+            className="flex-1 rounded-lg bg-rose-500 py-2.5 text-sm font-semibold text-white"
+          >
+            Guardar
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+interface DeleteAccountModalProps {
+  onConfirm: () => void;
+  onClose: () => void;
+}
+
+function DeleteAccountModal({ onConfirm, onClose }: DeleteAccountModalProps) {
+  return (
+    <div className="absolute inset-0 z-40 flex items-center justify-center p-6">
+      <div className="animate-fade absolute inset-0 bg-black/70" onClick={onClose} />
+      <div className="relative w-full rounded-2xl bg-neutral-900 p-5 text-white shadow-xl">
+        <div className="flex h-12 w-12 items-center justify-center rounded-full bg-red-500/15">
+          <Trash2 className="h-6 w-6 text-red-500" />
+        </div>
+        <h3 className="mt-3 text-base font-bold">Eliminar cuenta</h3>
+        <p className="mt-1 text-sm text-neutral-300">
+          Se borrarán tu nombre de cuenta y todos tus me gusta guardados en este dispositivo. Esta acción no se puede
+          deshacer.
+        </p>
+        <div className="mt-4 flex gap-2">
+          <button
+            onClick={onClose}
+            className="flex-1 rounded-lg border border-white/15 py-2.5 text-sm font-semibold text-neutral-300"
+          >
+            Cancelar
+          </button>
+          <button onClick={onConfirm} className="flex-1 rounded-lg bg-red-600 py-2.5 text-sm font-semibold text-white">
+            Eliminar
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+interface SettingsSheetProps {
+  username: string;
+  onClose: () => void;
+  onChangeAccount: () => void;
+  onDeleteAccount: () => void;
+  onOpenPolicy: (title: string, body: string) => void;
+}
+
+function SettingsSheet({ username, onClose, onChangeAccount, onDeleteAccount, onOpenPolicy }: SettingsSheetProps) {
+  return (
+    <Sheet title="Ajustes" onClose={onClose}>
+      <div className="px-4">
+        <p className="pt-3 text-xs font-semibold uppercase tracking-wide text-neutral-500">
+          Administración de cuenta
+        </p>
+
+        <button onClick={onChangeAccount} className="mt-2 flex w-full items-center justify-between rounded-lg px-2 py-3 active:bg-white/5">
+          <span className="flex items-center gap-3">
+            <Repeat className="h-5 w-5 text-neutral-400" />
+            <span className="text-sm">Cambiar cuenta</span>
+          </span>
+          <span className="flex items-center gap-2 text-xs text-neutral-500">
+            {username || 'Sin cuenta'}
+            <ChevronRight className="h-4 w-4" />
+          </span>
+        </button>
+
+        <button onClick={onDeleteAccount} className="flex w-full items-center justify-between rounded-lg px-2 py-3 active:bg-white/5">
+          <span className="flex items-center gap-3">
+            <Trash2 className="h-5 w-5 text-red-500" />
+            <span className="text-sm text-red-500">Eliminar cuenta</span>
+          </span>
+          <ChevronRight className="h-4 w-4 text-neutral-500" />
+        </button>
+
+        <p className="pt-3 text-xs font-semibold uppercase tracking-wide text-neutral-500">Información</p>
+
+        <button
+          onClick={() =>
+            onOpenPolicy(
+              'Políticas de Privacidad',
+              'VibeRush guarda en tu dispositivo únicamente tu nombre de cuenta y los videos que marcaste con "me gusta". No recopilamos datos personales, no usamos rastreadores y no compartimos información con terceros.'
+            )
+          }
+          className="mt-2 flex w-full items-center justify-between rounded-lg px-2 py-3 active:bg-white/5"
+        >
+          <span className="flex items-center gap-3">
+            <ShieldCheck className="h-5 w-5 text-neutral-400" />
+            <span className="text-sm">Políticas de Privacidad</span>
+          </span>
+          <ChevronRight className="h-4 w-4 text-neutral-500" />
+        </button>
+
+        <button
+          onClick={() =>
+            onOpenPolicy(
+              'Términos de Uso',
+              'VibeRush es una aplicación de consumo de videos cortos. Al usarla aceptas no intentar subir, alterar ni distribuir el contenido mostrado. El contenido pertenece a sus respectivos autores y se sirve desde proveedores externos con licencia de uso libre.'
+            )
+          }
+          className="flex w-full items-center justify-between rounded-lg px-2 py-3 active:bg-white/5"
+        >
+          <span className="flex items-center gap-3">
+            <FileText className="h-5 w-5 text-neutral-400" />
+            <span className="text-sm">Términos de Uso</span>
+          </span>
+          <ChevronRight className="h-4 w-4 text-neutral-500" />
+        </button>
+
+        <div className="flex items-center justify-between rounded-lg px-2 py-3">
+          <span className="flex items-center gap-3">
+            <Settings className="h-5 w-5 text-neutral-400" />
+            <span className="text-sm">Versión de la app</span>
+          </span>
+          <span className="text-xs text-neutral-500">{APP_VERSION}</span>
+        </div>
+      </div>
+    </Sheet>
+  );
+}
+
 export default function App() {
   const [tab, setTab] = useState<Tab>('inicio');
   const [activeIndex, setActiveIndex] = useState(0);
   const [muted, setMuted] = useState(true);
-  const [likedIds, setLikedIds] = useState<number[]>([]);
+  const [likedIds, setLikedIds] = useState<number[]>(() => loadLikes());
+  const [username, setUsername] = useState<string>(() => loadUsername());
+  const [showSettings, setShowSettings] = useState(false);
+  const [showChange, setShowChange] = useState(false);
+  const [showDelete, setShowDelete] = useState(false);
+  const [policy, setPolicy] = useState<{ title: string; body: string } | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const toastTimer = useRef<number | undefined>(undefined);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('vr_likes', JSON.stringify(likedIds));
+    } catch {}
+  }, [likedIds]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -258,6 +516,12 @@ export default function App() {
     return () => observer.disconnect();
   }, [tab]);
 
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+    window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(null), 1800);
+  }, []);
+
   const toggleLike = useCallback((id: number) => {
     setLikedIds((prev) => (prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id]));
   }, []);
@@ -270,6 +534,31 @@ export default function App() {
       child?.scrollIntoView({ behavior: 'smooth' });
     });
     setActiveIndex(index);
+  };
+
+  const saveAccount = (name: string) => {
+    if (!name) {
+      showToast('Escribe un nombre de cuenta');
+      return;
+    }
+    setUsername(name);
+    try {
+      localStorage.setItem('vr_user', name);
+    } catch {}
+    setShowChange(false);
+    showToast('Cuenta cambiada');
+  };
+
+  const deleteAccount = () => {
+    setUsername('');
+    setLikedIds([]);
+    try {
+      localStorage.removeItem('vr_user');
+      localStorage.removeItem('vr_likes');
+    } catch {}
+    setShowDelete(false);
+    setShowSettings(false);
+    showToast('Cuenta eliminada');
   };
 
   return (
@@ -309,9 +598,41 @@ export default function App() {
 
         {tab === 'explorar' && <ExploreScreen videos={VIDEOS} onSelect={goFeedAt} />}
 
-        {tab === 'perfil' && <ProfileScreen videos={VIDEOS} likedIds={likedIds} onSelect={goFeedAt} />}
+        {tab === 'perfil' && (
+          <ProfileScreen
+            username={username}
+            videos={VIDEOS}
+            likedIds={likedIds}
+            onSelect={goFeedAt}
+            onOpenSettings={() => setShowSettings(true)}
+          />
+        )}
 
         <BottomNav tab={tab} onTab={setTab} />
+
+        {showSettings && (
+          <SettingsSheet
+            username={username}
+            onClose={() => setShowSettings(false)}
+            onChangeAccount={() => setShowChange(true)}
+            onDeleteAccount={() => setShowDelete(true)}
+            onOpenPolicy={(title, body) => setPolicy({ title, body })}
+          />
+        )}
+
+        {showChange && (
+          <ChangeAccountModal current={username} onSave={saveAccount} onClose={() => setShowChange(false)} />
+        )}
+
+        {showDelete && <DeleteAccountModal onConfirm={deleteAccount} onClose={() => setShowDelete(false)} />}
+
+        {policy && <PolicyModal title={policy.title} body={policy.body} onClose={() => setPolicy(null)} />}
+
+        {toast && (
+          <div className="pointer-events-none absolute bottom-20 left-1/2 z-50 -translate-x-1/2 whitespace-nowrap rounded-full bg-white/90 px-4 py-2 text-sm font-semibold text-black shadow-lg">
+            {toast}
+          </div>
+        )}
       </div>
     </div>
   );
