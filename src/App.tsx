@@ -3,6 +3,7 @@ import {
   ChevronRight,
   Compass,
   FileText,
+  Gift,
   Heart,
   Home,
   Repeat,
@@ -15,17 +16,15 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
+import { EarnScreen } from './components/EarnScreen';
+import { WalletCard } from './components/WalletCard';
+import { WithdrawModal } from './components/WithdrawModal';
+import { safeHttpUrl, supabase } from './lib/supabase';
+import { POINTS_PER_USD, Retiro, Tab, VibeVideo } from './types';
 
 const APP_VERSION = '1.0.0';
 
-interface VibeVideo {
-  id: number;
-  src: string;
-  poster: string | null;
-  likes: number;
-}
-
-const VIDEOS: VibeVideo[] = [
+const FALLBACK_VIDEOS: VibeVideo[] = [
   {
     id: 1,
     src: 'https://videos.pexels.com/video-files/3127177/3127177-sd_540_960_24fps.mp4',
@@ -46,7 +45,37 @@ const VIDEOS: VibeVideo[] = [
   },
 ];
 
-type Tab = 'inicio' | 'explorar' | 'perfil';
+function mapVideoRow(row: Record<string, unknown>, index: number): VibeVideo | null {
+  const rawSrc =
+    typeof row.src === 'string'
+      ? row.src
+      : typeof row.url === 'string'
+        ? row.url
+        : typeof row.video_url === 'string'
+          ? row.video_url
+          : null;
+  const src = safeHttpUrl(rawSrc);
+  if (!src) return null;
+
+  const rawPoster =
+    typeof row.poster === 'string'
+      ? row.poster
+      : typeof row.thumbnail === 'string'
+        ? row.thumbnail
+        : typeof row.thumbnail_url === 'string'
+          ? row.thumbnail_url
+          : null;
+
+  const idNum = Number(row.id);
+  const likesNum = Number(row.likes);
+
+  return {
+    id: Number.isFinite(idNum) ? idNum : index + 1,
+    src,
+    poster: safeHttpUrl(rawPoster),
+    likes: Number.isFinite(likesNum) && likesNum >= 0 ? Math.floor(likesNum) : 0,
+  };
+}
 
 function formatCount(n: number): string {
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
@@ -111,7 +140,7 @@ function VideoItem({ video, isActive, muted, liked, onToggleLike }: VideoItemPro
         preload={isActive ? 'auto' : 'metadata'}
       />
 
-      <div className="absolute bottom-16 right-3 z-10 flex flex-col items-center gap-6">
+      <div className="absolute bottom-20 right-3 z-10 flex flex-col items-center gap-6">
         <button onClick={onToggleLike} className="flex flex-col items-center gap-1" aria-label="Me gusta">
           <Heart
             className={`h-8 w-8 drop-shadow-lg transition-all duration-200 active:scale-125 ${
@@ -171,7 +200,7 @@ interface ExploreScreenProps {
 
 function ExploreScreen({ videos, onSelect }: ExploreScreenProps) {
   return (
-    <div className="h-full w-full overflow-y-auto overscroll-contain pt-14 pb-16">
+    <div className="h-full w-full overflow-y-auto overscroll-contain pb-20 pt-14">
       <div className="grid grid-cols-3 gap-px bg-neutral-900">
         {videos.map((video, i) => (
           <button
@@ -202,14 +231,26 @@ interface ProfileScreenProps {
   username: string;
   videos: VibeVideo[];
   likedIds: number[];
+  points: number;
+  withdrawals: Retiro[];
   onSelect: (index: number) => void;
   onOpenSettings: () => void;
+  onOpenWithdraw: () => void;
 }
 
-function ProfileScreen({ username, videos, likedIds, onSelect, onOpenSettings }: ProfileScreenProps) {
+function ProfileScreen({
+  username,
+  videos,
+  likedIds,
+  points,
+  withdrawals,
+  onSelect,
+  onOpenSettings,
+  onOpenWithdraw,
+}: ProfileScreenProps) {
   const likedVideos = videos.filter((v) => likedIds.includes(v.id));
   return (
-    <div className="relative h-full w-full overflow-y-auto pt-14 text-white">
+    <div className="relative h-full w-full overflow-y-auto overscroll-contain pb-20 pt-14 text-white">
       <button
         onClick={onOpenSettings}
         className="absolute right-4 top-16 flex h-10 w-10 items-center justify-center rounded-full bg-neutral-800/80 transition-colors active:bg-neutral-700"
@@ -218,18 +259,20 @@ function ProfileScreen({ username, videos, likedIds, onSelect, onOpenSettings }:
         <Settings className="h-5 w-5" />
       </button>
 
-      <div className="flex flex-col items-center px-6 pt-8">
+      <div className="flex flex-col items-center px-5 pt-6">
         <div className="flex h-20 w-20 items-center justify-center rounded-full bg-neutral-800">
           <User className="h-10 w-10 text-neutral-400" />
         </div>
-        <h2 className="mt-4 text-lg font-bold">{username || 'Tu perfil'}</h2>
+        <h2 className="mt-3 text-lg font-bold">{username || 'Tu perfil'}</h2>
         <p className="mt-1 text-sm text-neutral-400">
-          {likedIds.length} {likedIds.length === 1 ? 'me gusta' : 'me gusta'}
+          {likedIds.length} me gusta
         </p>
 
-        <div className="mt-8 grid w-full grid-cols-3 gap-px">
+        <WalletCard points={points} withdrawals={withdrawals} onWithdraw={onOpenWithdraw} />
+
+        <div className="mt-6 grid w-full grid-cols-3 gap-px">
           {likedVideos.length === 0 ? (
-            <div className="col-span-3 flex flex-col items-center py-16 text-neutral-500">
+            <div className="col-span-3 flex flex-col items-center py-12 text-neutral-500">
               <Heart className="mb-2 h-8 w-8" />
               <p className="text-sm">Aún no te gusta ningún video</p>
               <p className="mt-1 text-xs text-neutral-600">Los videos que te gusten aparecerán aquí</p>
@@ -264,16 +307,28 @@ interface BottomNavProps {
 }
 
 function BottomNav({ tab, onTab }: BottomNavProps) {
+  const itemClass = (active: boolean) =>
+    `flex flex-1 flex-col items-center justify-center gap-0.5 py-1.5 text-[10px] font-medium transition-colors ${
+      active ? 'text-white' : 'text-neutral-500'
+    }`;
+
   return (
-    <nav className="absolute inset-x-0 bottom-0 z-20 flex h-14 items-center justify-around border-t border-white/10 bg-black/85 backdrop-blur-md">
-      <button onClick={() => onTab('inicio')} className="p-2" aria-label="Inicio">
-        <Home className={`h-6 w-6 ${tab === 'inicio' ? 'text-white' : 'text-neutral-500'}`} />
+    <nav className="absolute inset-x-0 bottom-0 z-20 flex h-16 items-center justify-around border-t border-white/10 bg-black/90 pb-1 backdrop-blur-md">
+      <button onClick={() => onTab('inicio')} className={itemClass(tab === 'inicio')} aria-label="Inicio">
+        <Home className="h-5 w-5" />
+        <span>Inicio</span>
       </button>
-      <button onClick={() => onTab('explorar')} className="p-2" aria-label="Explorar">
-        <Compass className={`h-6 w-6 ${tab === 'explorar' ? 'text-white' : 'text-neutral-500'}`} />
+      <button onClick={() => onTab('explorar')} className={itemClass(tab === 'explorar')} aria-label="Explorar">
+        <Compass className="h-5 w-5" />
+        <span>Explorar</span>
       </button>
-      <button onClick={() => onTab('perfil')} className="p-2" aria-label="Perfil">
-        <User className={`h-6 w-6 ${tab === 'perfil' ? 'text-white' : 'text-neutral-500'}`} />
+      <button onClick={() => onTab('ganar')} className={itemClass(tab === 'ganar')} aria-label="Ganar">
+        <Gift className={`h-5 w-5 ${tab === 'ganar' ? 'text-rose-500' : ''}`} />
+        <span className={tab === 'ganar' ? 'text-rose-400' : ''}>Ganar</span>
+      </button>
+      <button onClick={() => onTab('perfil')} className={itemClass(tab === 'perfil')} aria-label="Perfil">
+        <User className="h-5 w-5" />
+        <span>Perfil</span>
       </button>
     </nav>
   );
@@ -481,10 +536,16 @@ function SettingsSheet({ username, onClose, onChangeAccount, onDeleteAccount, on
 
 export default function App() {
   const [tab, setTab] = useState<Tab>('inicio');
+  const [videos, setVideos] = useState<VibeVideo[]>(FALLBACK_VIDEOS);
   const [activeIndex, setActiveIndex] = useState(0);
   const [muted, setMuted] = useState(true);
   const [likedIds, setLikedIds] = useState<number[]>(() => loadLikes());
   const [username, setUsername] = useState<string>(() => loadUsername());
+  const [points, setPoints] = useState<number>(0);
+  const [loadingPoints, setLoadingPoints] = useState(false);
+  const [withdrawals, setWithdrawals] = useState<Retiro[]>([]);
+  const [showWithdraw, setShowWithdraw] = useState(false);
+  const [submittingWithdraw, setSubmittingWithdraw] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showChange, setShowChange] = useState(false);
   const [showDelete, setShowDelete] = useState(false);
@@ -493,10 +554,92 @@ export default function App() {
   const containerRef = useRef<HTMLDivElement>(null);
   const toastTimer = useRef<number | undefined>(undefined);
 
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+    window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(null), 2200);
+  }, []);
+
+  // 1) Cargar videos desde la tabla `videos` de Supabase (respaldo: FALLBACK_VIDEOS)
+  useEffect(() => {
+    if (!supabase) return;
+    let cancelled = false;
+
+    (async () => {
+      try {
+        const { data, error } = await supabase
+          .from('videos')
+          .select('*')
+          .order('id', { ascending: true });
+        if (cancelled || error || !Array.isArray(data) || data.length === 0) return;
+
+        const mapped = data
+          .map((row, idx) => mapVideoRow(row as Record<string, unknown>, idx))
+          .filter((v): v is VibeVideo => v !== null);
+
+        if (mapped.length > 0 && !cancelled) {
+          setVideos(mapped);
+        }
+      } catch {
+        // Fallback to default videos on network/config error
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // 2) Cargar saldo de puntos desde la tabla `perfiles` y retiros recientes desde `retiros`
+  const fetchUserData = useCallback(async (user: string) => {
+    if (!user || !supabase) {
+      setPoints(0);
+      setWithdrawals([]);
+      return;
+    }
+
+    setLoadingPoints(true);
+    try {
+      const { data: perfilData, error: perfilError } = await supabase
+        .from('perfiles')
+        .select('puntos')
+        .eq('username', user)
+        .maybeSingle();
+
+      if (!perfilError && perfilData) {
+        const rawPuntos = Number(perfilData.puntos);
+        setPoints(Number.isFinite(rawPuntos) && rawPuntos >= 0 ? Math.floor(rawPuntos) : 0);
+      } else {
+        setPoints(0);
+      }
+
+      const { data: retirosData, error: retirosError } = await supabase
+        .from('retiros')
+        .select('id, username, email_paypal, monto_usd, puntos, estado, created_at')
+        .eq('username', user)
+        .order('created_at', { ascending: false })
+        .limit(5);
+
+      if (!retirosError && Array.isArray(retirosData)) {
+        setWithdrawals(retirosData as Retiro[]);
+      }
+    } catch {
+      // Keep current state gracefully if offline
+    } finally {
+      setLoadingPoints(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void fetchUserData(username);
+  }, [username, fetchUserData]);
+
   useEffect(() => {
     try {
       localStorage.setItem('vr_likes', JSON.stringify(likedIds));
-    } catch {}
+    } catch {
+      // ignore storage errors
+    }
   }, [likedIds]);
 
   useEffect(() => {
@@ -514,13 +657,7 @@ export default function App() {
     );
     container.querySelectorAll('[data-index]').forEach((el) => observer.observe(el));
     return () => observer.disconnect();
-  }, [tab]);
-
-  const showToast = useCallback((msg: string) => {
-    setToast(msg);
-    window.clearTimeout(toastTimer.current);
-    toastTimer.current = window.setTimeout(() => setToast(null), 1800);
-  }, []);
+  }, [tab, videos.length]);
 
   const toggleLike = useCallback((id: number) => {
     setLikedIds((prev) => (prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id]));
@@ -544,7 +681,9 @@ export default function App() {
     setUsername(name);
     try {
       localStorage.setItem('vr_user', name);
-    } catch {}
+    } catch {
+      // ignore storage errors
+    }
     setShowChange(false);
     showToast('Cuenta cambiada');
   };
@@ -552,29 +691,75 @@ export default function App() {
   const deleteAccount = () => {
     setUsername('');
     setLikedIds([]);
+    setPoints(0);
+    setWithdrawals([]);
     try {
       localStorage.removeItem('vr_user');
       localStorage.removeItem('vr_likes');
-    } catch {}
+    } catch {
+      // ignore storage errors
+    }
     setShowDelete(false);
     setShowSettings(false);
     showToast('Cuenta eliminada');
   };
 
+  // 3) Solicitar retiro por PayPal guardándolo en la tabla `retiros`
+  const handleWithdrawSubmit = async (emailPaypal: string, montoUsd: number) => {
+    if (!supabase) {
+      showToast('Configura las variables de Supabase');
+      return;
+    }
+
+    const puntosSolicitados = Math.round(montoUsd * POINTS_PER_USD);
+    setSubmittingWithdraw(true);
+    try {
+      const { data, error } = await supabase
+        .from('retiros')
+        .insert({
+          username,
+          email_paypal: emailPaypal,
+          monto_usd: montoUsd,
+          puntos: puntosSolicitados,
+          estado: 'pendiente',
+        })
+        .select('id, username, email_paypal, monto_usd, puntos, estado, created_at')
+        .maybeSingle();
+
+      if (error) {
+        showToast('No se pudo registrar el retiro');
+        return;
+      }
+
+      if (data) {
+        setWithdrawals((prev) => [data as Retiro, ...prev]);
+      }
+      setShowWithdraw(false);
+      showToast('Solicitud de retiro enviada');
+      void fetchUserData(username);
+    } catch {
+      showToast('Error de conexión con Supabase');
+    } finally {
+      setSubmittingWithdraw(false);
+    }
+  };
+
   return (
     <div className="fixed inset-0 flex items-center justify-center bg-black">
       <div className="phone-frame relative h-dvh w-full max-w-[480px] overflow-hidden bg-black md:h-[92dvh] md:max-h-[920px] md:w-[430px] md:rounded-[2.5rem] md:border md:border-neutral-800 md:shadow-2xl">
-        <header className="absolute inset-x-0 top-0 z-20 flex items-center justify-between px-4 pt-4">
+        <header className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-center justify-between px-4 pt-4">
           <h1 className="text-xl font-extrabold tracking-tight text-white drop-shadow-lg">
             Vibe<span className="text-rose-500">Rush</span>
           </h1>
-          <button
-            onClick={() => setMuted((m) => !m)}
-            className="flex h-10 w-10 items-center justify-center rounded-full bg-black/40 backdrop-blur-md transition-colors active:bg-black/60"
-            aria-label={muted ? 'Activar sonido' : 'Silenciar'}
-          >
-            {muted ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
-          </button>
+          {tab === 'inicio' && (
+            <button
+              onClick={() => setMuted((m) => !m)}
+              className="pointer-events-auto flex h-10 w-10 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur-md transition-colors active:bg-black/60"
+              aria-label={muted ? 'Activar sonido' : 'Silenciar'}
+            >
+              {muted ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
+            </button>
+          )}
         </header>
 
         {tab === 'inicio' && (
@@ -582,7 +767,7 @@ export default function App() {
             ref={containerRef}
             className="h-full w-full snap-y snap-mandatory overflow-y-scroll overscroll-contain scroll-smooth"
           >
-            {VIDEOS.map((video, idx) => (
+            {videos.map((video, idx) => (
               <div key={video.id} data-index={idx} className="h-full w-full snap-start snap-always">
                 <VideoItem
                   video={video}
@@ -596,19 +781,43 @@ export default function App() {
           </div>
         )}
 
-        {tab === 'explorar' && <ExploreScreen videos={VIDEOS} onSelect={goFeedAt} />}
+        {tab === 'explorar' && <ExploreScreen videos={videos} onSelect={goFeedAt} />}
+
+        {tab === 'ganar' && (
+          <EarnScreen
+            username={username}
+            points={points}
+            loadingPoints={loadingPoints}
+            onRefreshPoints={() => void fetchUserData(username)}
+            onConfigureAccount={() => setShowChange(true)}
+          />
+        )}
 
         {tab === 'perfil' && (
           <ProfileScreen
             username={username}
-            videos={VIDEOS}
+            videos={videos}
             likedIds={likedIds}
+            points={points}
+            withdrawals={withdrawals}
             onSelect={goFeedAt}
             onOpenSettings={() => setShowSettings(true)}
+            onOpenWithdraw={() => setShowWithdraw(true)}
           />
         )}
 
         <BottomNav tab={tab} onTab={setTab} />
+
+        {showWithdraw && (
+          <WithdrawModal
+            username={username}
+            points={points}
+            submitting={submittingWithdraw}
+            onSubmit={handleWithdrawSubmit}
+            onClose={() => setShowWithdraw(false)}
+            onConfigureAccount={() => setShowChange(true)}
+          />
+        )}
 
         {showSettings && (
           <SettingsSheet
