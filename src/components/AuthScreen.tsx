@@ -48,6 +48,9 @@ function translateAuthError(message: string): string {
   if (lower.includes('token has expired') || lower.includes('invalid')) {
     return 'El código OTP es inválido o ha expirado.';
   }
+  if (lower.includes('provider is not enabled') || lower.includes('unsupported provider')) {
+    return 'El inicio de sesión con Google aún no está activado en Supabase Auth. Activa el proveedor Google en Authentication > Providers.';
+  }
   if (lower.includes('rate limit')) {
     return 'Demasiados intentos seguidos. Espera un momento antes de volver a intentar.';
   }
@@ -90,7 +93,7 @@ export function AuthScreen({ darkMode, onToggleTheme, onAuthSuccess }: AuthScree
     setInfo(null);
 
     if (!supabase) {
-      setError('Configura VITE_SUPABASE_URL y VITE_SUPABASE_PUBLISHABLE_KEY.');
+      setError('No se pudo inicializar el servicio de autenticación.');
       return;
     }
 
@@ -151,7 +154,7 @@ export function AuthScreen({ darkMode, onToggleTheme, onAuthSuccess }: AuthScree
     setInfo(null);
 
     if (!supabase) {
-      setError('Configura las credenciales de Supabase.');
+      setError('No se pudo inicializar el servicio de autenticación.');
       return;
     }
 
@@ -189,7 +192,7 @@ export function AuthScreen({ darkMode, onToggleTheme, onAuthSuccess }: AuthScree
     setInfo(null);
 
     if (!supabase) {
-      setError('Configura las credenciales de Supabase.');
+      setError('No se pudo inicializar el servicio de autenticación.');
       return;
     }
 
@@ -214,6 +217,42 @@ export function AuthScreen({ darkMode, onToggleTheme, onAuthSuccess }: AuthScree
     } catch {
       setError('No se pudo verificar el código.');
     } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleGoogleSignIn = async () => {
+    setError(null);
+    setInfo(null);
+
+    if (!supabase) {
+      setError('No se pudo inicializar el servicio de autenticación.');
+      return;
+    }
+
+    const cleanRef = referralCode.trim();
+    if (cleanRef) {
+      try {
+        sessionStorage.setItem('vr_pending_ref', cleanRef);
+      } catch {
+        // ignore storage errors
+      }
+    }
+
+    setLoading(true);
+    try {
+      const { error: oauthError } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: window.location.origin,
+        },
+      });
+      if (oauthError) {
+        setError(translateAuthError(oauthError.message));
+        setLoading(false);
+      }
+    } catch {
+      setError('No se pudo iniciar sesión con Google. Inténtalo de nuevo.');
       setLoading(false);
     }
   };
@@ -298,11 +337,51 @@ export function AuthScreen({ darkMode, onToggleTheme, onAuthSuccess }: AuthScree
               )}
             </div>
 
+            {/* Google OAuth Button */}
+            <button
+              type="button"
+              onClick={() => void handleGoogleSignIn()}
+              disabled={loading}
+              className="mt-5 flex h-12 w-full items-center justify-center gap-3 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-800 shadow-sm transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 disabled:opacity-60 dark:border-slate-700 dark:bg-[#1A202E] dark:text-slate-100 dark:hover:bg-[#232B3D]"
+            >
+              <svg
+                className="h-5 w-5 shrink-0"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+              >
+                <path
+                  fill="#4285F4"
+                  d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"
+                />
+                <path
+                  fill="#34A853"
+                  d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"
+                />
+                <path
+                  fill="#FBBC05"
+                  d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"
+                />
+                <path
+                  fill="#EA4335"
+                  d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"
+                />
+              </svg>
+              <span>Continuar con Google</span>
+            </button>
+
+            <div className="my-4 flex items-center gap-3">
+              <div className="h-px flex-1 bg-slate-200 dark:bg-slate-800" />
+              <span className="text-[11px] font-medium uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                o continúa con
+              </span>
+              <div className="h-px flex-1 bg-slate-200 dark:bg-slate-800" />
+            </div>
+
             {/* Method switcher: Email vs Phone OTP */}
             <div
               role="tablist"
               aria-label="Método de acceso"
-              className="mt-5 grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-900"
+              className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-900"
             >
               <button
                 type="button"

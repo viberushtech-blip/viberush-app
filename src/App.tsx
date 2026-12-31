@@ -299,10 +299,19 @@ export default function App() {
     };
   }, [session?.user.id, loadConfig, loadUserWorkspace]);
 
-  // Redeem referral code captured on registration once profile is ready
+  // Redeem referral code captured on registration (including after Google OAuth redirect) once profile is ready
   useEffect(() => {
-    const code = pendingReferralRef.current;
-    if (!code || !profile || !supabase || profile.referido_por) return;
+    if (!profile || !supabase || profile.referido_por) return;
+    let code = pendingReferralRef.current;
+    if (!code) {
+      try {
+        code = sessionStorage.getItem('vr_pending_ref') ?? undefined;
+        if (code) sessionStorage.removeItem('vr_pending_ref');
+      } catch {
+        // ignore storage errors
+      }
+    }
+    if (!code) return;
     pendingReferralRef.current = undefined;
     (async () => {
       const { error } = await supabase.rpc('canjear_referido', { p_codigo: code });

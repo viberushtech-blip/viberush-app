@@ -62,7 +62,12 @@ set search_path = public
 as $$
 declare
   v_short text := upper(substr(replace(new.id::text, '-', ''), 1, 6));
-  v_nombre text := coalesce(nullif(trim(new.raw_user_meta_data ->> 'nombre'), ''), split_part(coalesce(new.email, 'usuario'), '@', 1));
+  v_nombre text := coalesce(
+    nullif(trim(new.raw_user_meta_data ->> 'nombre'), ''),
+    nullif(trim(new.raw_user_meta_data ->> 'full_name'), ''),
+    nullif(trim(new.raw_user_meta_data ->> 'name'), ''),
+    split_part(coalesce(new.email, 'usuario'), '@', 1)
+  );
   v_username text := lower(regexp_replace(v_nombre, '[^a-zA-Z0-9_]', '', 'g')) || '_' || lower(v_short);
 begin
   insert into public.perfiles (id, email, telefono, nombre, username, codigo_referido)

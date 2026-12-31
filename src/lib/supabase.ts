@@ -1,12 +1,16 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 
-const rawUrl =
-  (import.meta.env.VITE_SUPABASE_URL ?? '').trim() || 'https://awsrdhiufmptjyqshwsg.supabase.co';
-const rawKey = (
-  import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ??
-  import.meta.env.VITE_SUPABASE_ANON_KEY ??
-  ''
-).trim();
+const DEFAULT_SUPABASE_URL = 'https://awsrdhiufmptjyqshwsg.supabase.co';
+const DEFAULT_SUPABASE_PUBLISHABLE_KEY =
+  'sb_publishable_OxHLQtZy941VgxcbHeTKtQ_kEMlZ6dB';
+
+const rawUrl = (import.meta.env.VITE_SUPABASE_URL ?? '').trim() || DEFAULT_SUPABASE_URL;
+const rawKey =
+  (
+    import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ??
+    import.meta.env.VITE_SUPABASE_ANON_KEY ??
+    ''
+  ).trim() || DEFAULT_SUPABASE_PUBLISHABLE_KEY;
 
 /** Validates that a URL uses http: or https: and returns the normalized string, or null. */
 export function safeHttpUrl(value: string | null | undefined): string | null {
