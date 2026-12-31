@@ -9,6 +9,7 @@ import {
   Play,
   RefreshCw,
   Share2,
+  TrendingUp,
   Users,
   X,
 } from 'lucide-react';
@@ -306,7 +307,7 @@ export function EarnScreen({
                 </h2>
               </div>
               <span className="shrink-0 font-mono text-xs font-semibold tabular-nums text-rose-600 dark:text-rose-400">
-                ×{currentMultiplier.toFixed(1)}
+                ×{currentMultiplier}
               </span>
             </div>
 
@@ -375,7 +376,7 @@ export function EarnScreen({
             ) : busyKey === 'racha' ? (
               'Reclamando bono...'
             ) : (
-              `Reclamar +${STREAK_REWARDS[activeDayIndex]} pts (×${currentMultiplier.toFixed(1)})`
+              `Reclamar +${STREAK_REWARDS[activeDayIndex]} pts (×${currentMultiplier})`
             )}
           </button>
         </section>
@@ -529,7 +530,30 @@ export function EarnScreen({
         )}
 
         {/* Integrated Offerwall iframe space (BitLabs / AdGate Media) */}
-        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-[#131720]">
+        <div className="overflow-hidden rounded-2xl border border-emerald-200 bg-white dark:border-emerald-900/60 dark:bg-[#131720]">
+          {/* High-payout highlight banner */}
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-emerald-200/80 bg-gradient-to-r from-emerald-50 to-teal-50 px-5 py-3.5 dark:border-emerald-900/50 dark:from-emerald-950/50 dark:to-teal-950/30">
+            <div className="flex items-start gap-3">
+              <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-sm">
+                <TrendingUp className="h-4 w-4" />
+              </span>
+              <div>
+                <p className="text-sm font-extrabold text-emerald-900 dark:text-emerald-200">
+                  Ofertas y encuestas de{' '}
+                  <span className="font-mono">+1,000 a +25,000 pts</span>
+                </p>
+                <p className="text-xs text-emerald-800/80 dark:text-emerald-300/80">
+                  La forma más rápida de alcanzar tu retiro de PayPal ($
+                  {formatUsd(pointsToUsd(1000, config.puntos_por_usd))} – $
+                  {formatUsd(pointsToUsd(25000, config.puntos_por_usd))} USD por oferta).
+                </p>
+              </div>
+            </div>
+            <span className="shrink-0 rounded-full bg-emerald-600 px-3 py-1 font-mono text-xs font-bold tabular-nums text-white">
+              Mayor Pago
+            </span>
+          </div>
+
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">
             <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
               <Layers className="h-4 w-4 text-slate-500" />

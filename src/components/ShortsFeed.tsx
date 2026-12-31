@@ -19,7 +19,6 @@ import {
 } from 'lucide-react';
 import { buildYouTubeEmbedUrl, fetchYouTubeShorts, getYouTubeThumbnail } from '../lib/youtube';
 import {
-  AD_REWARD_POINTS,
   AppConfig,
   DEFAULT_YOUTUBE_API_KEY,
   HistorialPunto,
@@ -27,6 +26,7 @@ import {
   Retiro,
   SHORT_CATEGORIES,
   SHORT_REWARD_DURATION_SECONDS,
+  SHORT_REWARD_POINTS,
   ShortCategoryId,
   ShortDestacado,
   YouTubeShortItem,
@@ -496,7 +496,7 @@ export function ShortsFeed({
               </span>
               {limitReached
                 ? 'Límite diario de Shorts completado'
-                : `Recompensas hoy: ${adsWatchedToday}/${dailyLimit} · +${AD_REWARD_POINTS} pts c/u`}
+                : `Recompensas hoy: ${adsWatchedToday}/${dailyLimit} · +${SHORT_REWARD_POINTS} pts c/u`}
             </p>
           </div>
           <button
@@ -676,7 +676,7 @@ export function ShortsFeed({
                         {secondsLeft}s
                       </span>
                       <span className="mt-0.5 text-[9px] font-semibold text-rose-400">
-                        +{AD_REWARD_POINTS}
+                        +{SHORT_REWARD_POINTS}
                       </span>
                     </>
                   )}
@@ -795,7 +795,7 @@ export function ShortsFeed({
             <p className="mt-1 text-sm font-bold text-white">
               {limitReached
                 ? 'Límite diario de Shorts alcanzado'
-                : `Gana +${AD_REWARD_POINTS} pts cada ${SHORT_REWARD_DURATION_SECONDS}s`}
+                : `Gana +${SHORT_REWARD_POINTS} pts cada ${SHORT_REWARD_DURATION_SECONDS}s`}
             </p>
             <p className="mt-1 text-xs leading-relaxed text-slate-300">
               Llevas{' '}

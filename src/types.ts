@@ -157,9 +157,9 @@ export const DEFAULT_CONFIG: AppConfig = {
 export const SUPPORT_EMAIL = 'soporte.viberush@gmail.com';
 export const PAYPAL_LOGO_SRC = '/assets/aistudio/Paypal_2014_logo__1__679be2a1.png';
 
-export const STREAK_BASE_POINTS = 50;
-export const STREAK_MULTIPLIERS = [1, 1.5, 2, 2.5, 3, 4, 5];
-export const STREAK_REWARDS = STREAK_MULTIPLIERS.map((m) => Math.round(STREAK_BASE_POINTS * m));
+export const STREAK_BASE_POINTS = 20;
+export const STREAK_MULTIPLIERS = [1, 1.5, 2, 2.5, 3.25, 4, 5];
+export const STREAK_REWARDS = [20, 30, 40, 50, 65, 80, 100];
 
 export const DEFAULT_FALLBACK_TASKS: Tarea[] = [
   {
@@ -209,7 +209,8 @@ export const DEFAULT_FALLBACK_TASKS: Tarea[] = [
 ];
 
 export const AD_DURATION_SECONDS = 15;
-export const AD_REWARD_POINTS = 25;
+export const AD_REWARD_POINTS = 10;
+export const SHORT_REWARD_POINTS = 10;
 export const REFERRAL_REWARD_POINTS = 500;
 
 export function formatPoints(value: number): string {

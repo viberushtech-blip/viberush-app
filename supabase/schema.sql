@@ -397,7 +397,7 @@ declare
   v_reward integer := 0;
   v_count integer;
   v_next_streak integer;
-  v_rewards integer[] := array[50, 75, 100, 125, 150, 200, 250];
+  v_rewards integer[] := array[20, 30, 40, 50, 65, 80, 100];
 begin
   if v_uid is null then
     raise exception 'Debes iniciar sesión';
@@ -416,7 +416,7 @@ begin
     if v_count >= coalesce(v_cfg.limite_anuncios_diario, 10) then
       raise exception 'Límite diario de anuncios alcanzado';
     end if;
-    v_reward := 25;
+    v_reward := 10;
   elsif p_tipo = 'racha' then
     if v_perfil.ultimo_checkin = current_date then
       raise exception 'Ya reclamaste tu bono diario de hoy';
@@ -539,6 +539,12 @@ end $$;
 do $$
 begin
   alter publication supabase_realtime add table public.shorts_destacados;
+exception when duplicate_object then null;
+end $$;
+
+do $$
+begin
+  alter publication supabase_realtime add table public.historial_puntos;
 exception when duplicate_object then null;
 end $$;
 

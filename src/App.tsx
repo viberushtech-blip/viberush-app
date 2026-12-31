@@ -20,12 +20,14 @@ import { SupportScreen } from './components/SupportScreen';
 import { WithdrawScreen } from './components/WithdrawScreen';
 import { supabase } from './lib/supabase';
 import {
+  AD_REWARD_POINTS,
   AppConfig,
   DEFAULT_CONFIG,
   DEFAULT_FALLBACK_TASKS,
   HistorialPunto,
   Perfil,
   Retiro,
+  SHORT_REWARD_POINTS,
   ShortDestacado,
   Tab,
   Tarea,
@@ -315,6 +317,13 @@ export default function App() {
           void loadUserWorkspace(userId);
         }
       )
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'historial_puntos', filter: `user_id=eq.${userId}` },
+        () => {
+          void loadUserWorkspace(userId);
+        }
+      )
       .subscribe();
 
     return () => {
@@ -389,7 +398,7 @@ export default function App() {
         showToast(error.message);
         return;
       }
-      showToast(`Recompensa recibida (+${formatPoints(Number(data ?? 25))} pts)`);
+      showToast(`Recompensa recibida (+${formatPoints(Number(data ?? AD_REWARD_POINTS))} pts)`);
       await loadUserWorkspace(profile.id);
     } finally {
       setBusyKey(null);
@@ -401,16 +410,34 @@ export default function App() {
       if (!supabase || !profile) return false;
       try {
         const shortLabel = title.trim().slice(0, 60) || videoId;
+        const descripcion = `YouTube Short visto: ${shortLabel}`;
         const { data, error } = await supabase.rpc('reclamar_recompensa', {
           p_tipo: 'anuncio',
           p_tarea_key: `short_${videoId}`,
-          p_descripcion: `YouTube Short visto: ${shortLabel}`,
+          p_descripcion: descripcion,
         });
         if (error) {
           showToast(error.message);
           return false;
         }
-        showToast(`¡Short completado! +${formatPoints(Number(data ?? 25))} pts`);
+        const earned = Number(data ?? SHORT_REWARD_POINTS);
+        // Actualización instantánea en UI antes de reconciliar con el servidor
+        setProfile((prev) =>
+          prev ? { ...prev, puntos: prev.puntos + earned } : prev
+        );
+        setAdsWatchedToday((prev) => prev + 1);
+        setHistory((prev) => [
+          {
+            id: `temp-${Date.now()}`,
+            user_id: profile.id,
+            tipo: 'anuncio',
+            descripcion,
+            puntos: earned,
+            created_at: new Date().toISOString(),
+          },
+          ...prev,
+        ]);
+        showToast(`¡Short completado! +${formatPoints(earned)} pts`);
         await loadUserWorkspace(profile.id);
         return true;
       } catch {
