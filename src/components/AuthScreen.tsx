@@ -11,6 +11,7 @@ import {
   Sun,
   User,
 } from 'lucide-react';
+import { LegalDocType, LegalModal } from './LegalModal';
 import { supabase } from '../lib/supabase';
 import { PAYPAL_LOGO_SRC } from '../types';
 
@@ -84,6 +85,7 @@ export function AuthScreen({ darkMode, onToggleTheme, onAuthSuccess }: AuthScree
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
+  const [legalDoc, setLegalDoc] = useState<LegalDocType | null>(null);
 
   const normalizedPhone = `${countryCode}${phoneDigits.replace(/\D/g, '')}`;
 
@@ -676,6 +678,34 @@ export function AuthScreen({ darkMode, onToggleTheme, onAuthSuccess }: AuthScree
           </div>
         </section>
       </main>
+
+      <footer className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-6 py-4 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
+        <span>© {new Date().getFullYear()} VibeRush · viberushtech.dpdns.org</span>
+        <div className="flex flex-wrap items-center gap-4">
+          <button
+            type="button"
+            onClick={() => setLegalDoc('privacy')}
+            className="font-medium underline-offset-2 hover:text-slate-900 hover:underline dark:hover:text-white"
+          >
+            Política de Privacidad
+          </button>
+          <button
+            type="button"
+            onClick={() => setLegalDoc('terms')}
+            className="font-medium underline-offset-2 hover:text-slate-900 hover:underline dark:hover:text-white"
+          >
+            Términos y Condiciones
+          </button>
+        </div>
+      </footer>
+
+      {legalDoc && (
+        <LegalModal
+          doc={legalDoc}
+          onSwitchDoc={setLegalDoc}
+          onClose={() => setLegalDoc(null)}
+        />
+      )}
     </div>
   );
 }

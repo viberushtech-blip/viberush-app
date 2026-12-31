@@ -2,13 +2,16 @@ import { useState } from 'react';
 import {
   Check,
   Copy,
+  FileText,
   LogOut,
   Mail,
   Moon,
   Phone,
   Shield,
+  ShieldCheck,
   Sun,
 } from 'lucide-react';
+import { LegalDocType } from './LegalModal';
 import { supabase } from '../lib/supabase';
 import { Perfil } from '../types';
 
@@ -17,6 +20,7 @@ interface ProfileScreenProps {
   darkMode: boolean;
   onToggleTheme: () => void;
   onOpenAdmin: () => void;
+  onOpenLegal: (doc: LegalDocType) => void;
   onSignOut: () => void;
   onProfileUpdated: () => void;
   onToast: (msg: string) => void;
@@ -27,6 +31,7 @@ export function ProfileScreen({
   darkMode,
   onToggleTheme,
   onOpenAdmin,
+  onOpenLegal,
   onSignOut,
   onProfileUpdated,
   onToast,
@@ -413,6 +418,32 @@ export function ProfileScreen({
           </div>
         </section>
       </div>
+
+      {/* Información legal (Política de Privacidad y Términos) */}
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#131720]">
+        <h2 className="text-base font-bold text-slate-900 dark:text-white">Información legal</h2>
+        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+          Consulta cómo protegemos tus datos, nuestras redes asociadas y las condiciones de retiro.
+        </p>
+        <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+          <button
+            type="button"
+            onClick={() => onOpenLegal('privacy')}
+            className="flex h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 text-xs font-semibold text-slate-800 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
+          >
+            <ShieldCheck className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+            Política de Privacidad
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenLegal('terms')}
+            className="flex h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 text-xs font-semibold text-slate-800 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
+          >
+            <FileText className="h-4 w-4 text-rose-600 dark:text-rose-400" />
+            Términos y Condiciones
+          </button>
+        </div>
+      </section>
     </div>
   );
 }

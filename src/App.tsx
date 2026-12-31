@@ -14,6 +14,7 @@ import {
 import { AdminPanel } from './components/AdminPanel';
 import { AuthScreen } from './components/AuthScreen';
 import { EarnScreen } from './components/EarnScreen';
+import { LegalDocType, LegalModal } from './components/LegalModal';
 import { ProfileScreen } from './components/ProfileScreen';
 import { ShortsFeed } from './components/ShortsFeed';
 import { SupportScreen } from './components/SupportScreen';
@@ -85,6 +86,7 @@ export default function App() {
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [submittingWithdraw, setSubmittingWithdraw] = useState(false);
   const [submittingTicket, setSubmittingTicket] = useState(false);
+  const [legalDoc, setLegalDoc] = useState<LegalDocType | null>(null);
 
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<number | undefined>(undefined);
@@ -658,7 +660,7 @@ export default function App() {
           )}
         </nav>
 
-        <div className="border-t border-slate-200 pt-4 dark:border-slate-800">
+        <div className="space-y-2 border-t border-slate-200 pt-4 dark:border-slate-800">
           <button
             type="button"
             onClick={() => setDarkMode((d) => !d)}
@@ -667,6 +669,22 @@ export default function App() {
             {darkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             {darkMode ? 'Modo claro' : 'Modo oscuro'}
           </button>
+          <div className="flex flex-col gap-1 px-3 pt-1 text-[11px] text-slate-500 dark:text-slate-400">
+            <button
+              type="button"
+              onClick={() => setLegalDoc('privacy')}
+              className="w-fit text-left hover:text-slate-900 hover:underline dark:hover:text-white"
+            >
+              Política de Privacidad
+            </button>
+            <button
+              type="button"
+              onClick={() => setLegalDoc('terms')}
+              className="w-fit text-left hover:text-slate-900 hover:underline dark:hover:text-white"
+            >
+              Términos y Condiciones
+            </button>
+          </div>
         </div>
       </aside>
 
@@ -778,6 +796,7 @@ export default function App() {
               darkMode={darkMode}
               onToggleTheme={() => setDarkMode((d) => !d)}
               onOpenAdmin={() => setTab('admin')}
+              onOpenLegal={setLegalDoc}
               onSignOut={() => void handleSignOut()}
               onProfileUpdated={() => void loadUserWorkspace(profile.id)}
               onToast={showToast}
@@ -793,6 +812,26 @@ export default function App() {
               onAdminDataChanged={() => void loadUserWorkspace(profile.id)}
             />
           )}
+
+          <footer className="mt-10 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-5 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
+            <span>© {new Date().getFullYear()} VibeRush · viberushtech.dpdns.org</span>
+            <div className="flex flex-wrap items-center gap-4">
+              <button
+                type="button"
+                onClick={() => setLegalDoc('privacy')}
+                className="font-medium underline-offset-2 hover:text-slate-900 hover:underline dark:hover:text-white"
+              >
+                Política de Privacidad
+              </button>
+              <button
+                type="button"
+                onClick={() => setLegalDoc('terms')}
+                className="font-medium underline-offset-2 hover:text-slate-900 hover:underline dark:hover:text-white"
+              >
+                Términos y Condiciones
+              </button>
+            </div>
+          </footer>
         </main>
         )}
 
@@ -824,6 +863,15 @@ export default function App() {
           </div>
         </nav>
       </div>
+
+      {/* Legal documents modal */}
+      {legalDoc && (
+        <LegalModal
+          doc={legalDoc}
+          onSwitchDoc={setLegalDoc}
+          onClose={() => setLegalDoc(null)}
+        />
+      )}
 
       {/* Toast notification */}
       {toast && (
