@@ -371,20 +371,37 @@ export default function App() {
     showToast('Sesión cerrada');
   };
 
-  const handleClaimStreak = async () => {
+  const handleClaimStreak = async (multiplier: 1 | 2 = 1) => {
     if (!supabase || !profile) return;
     setBusyKey('racha');
     try {
-      const { data, error } = await supabase.rpc('reclamar_recompensa', {
-        p_tipo: 'racha',
-        p_tarea_key: 'racha_diaria',
-        p_descripcion: 'Racha diaria de inicio de sesión',
-      });
+      const payload =
+        multiplier === 2
+          ? {
+              p_tipo: 'racha',
+              p_tarea_key: 'racha_diaria',
+              p_descripcion: 'Racha diaria duplicada x2 (Anuncio)',
+              p_multiplicador: 2,
+            }
+          : {
+              p_tipo: 'racha',
+              p_tarea_key: 'racha_diaria',
+              p_descripcion: 'Racha diaria de inicio de sesión',
+            };
+      const { data, error } = await supabase.rpc('reclamar_recompensa', payload);
       if (error) {
-        showToast(error.message);
+        if (multiplier === 2 && error.message.toLowerCase().includes('reclamar_recompensa')) {
+          showToast('Actualiza supabase/schema.sql en Supabase para activar el bono x2.');
+        } else {
+          showToast(error.message);
+        }
         return;
       }
-      showToast(`Racha reclamada (+${formatPoints(Number(data ?? 0))} pts)`);
+      showToast(
+        multiplier === 2
+          ? `¡Bono x2 reclamado! (+${formatPoints(Number(data ?? 0))} pts)`
+          : `Racha reclamada (+${formatPoints(Number(data ?? 0))} pts)`
+      );
       await loadUserWorkspace(profile.id);
     } finally {
       setBusyKey(null);
@@ -412,21 +429,37 @@ export default function App() {
   };
 
   const handleClaimShortReward = useCallback(
-    async (videoId: string, title: string): Promise<boolean> => {
+    async (videoId: string, title: string, multiplier: 1 | 2 = 1): Promise<boolean> => {
       if (!supabase || !profile) return false;
       try {
-        const shortLabel = title.trim().slice(0, 60) || videoId;
-        const descripcion = `YouTube Short visto: ${shortLabel}`;
-        const { data, error } = await supabase.rpc('reclamar_recompensa', {
-          p_tipo: 'anuncio',
-          p_tarea_key: `short_${videoId}`,
-          p_descripcion: descripcion,
-        });
+        const shortLabel = title.trim().slice(0, 56) || videoId;
+        const descripcion =
+          multiplier === 2
+            ? `YouTube Short x2: ${shortLabel}`
+            : `YouTube Short visto: ${shortLabel}`;
+        const payload =
+          multiplier === 2
+            ? {
+                p_tipo: 'anuncio',
+                p_tarea_key: `short_${videoId}`,
+                p_descripcion: descripcion,
+                p_multiplicador: 2,
+              }
+            : {
+                p_tipo: 'anuncio',
+                p_tarea_key: `short_${videoId}`,
+                p_descripcion: descripcion,
+              };
+        const { data, error } = await supabase.rpc('reclamar_recompensa', payload);
         if (error) {
-          showToast(error.message);
+          if (multiplier === 2 && error.message.toLowerCase().includes('reclamar_recompensa')) {
+            showToast('Actualiza supabase/schema.sql en Supabase para activar el bono x2.');
+          } else {
+            showToast(error.message);
+          }
           return false;
         }
-        const earned = Number(data ?? SHORT_REWARD_POINTS);
+        const earned = Number(data ?? SHORT_REWARD_POINTS * multiplier);
         // Actualización instantánea en UI antes de reconciliar con el servidor
         setProfile((prev) =>
           prev ? { ...prev, puntos: prev.puntos + earned } : prev
@@ -443,7 +476,11 @@ export default function App() {
           },
           ...prev,
         ]);
-        showToast(`¡Short completado! +${formatPoints(earned)} pts`);
+        showToast(
+          multiplier === 2
+            ? `¡Short x2 acreditado! +${formatPoints(earned)} pts`
+            : `¡Short completado! +${formatPoints(earned)} pts`
+        );
         await loadUserWorkspace(profile.id);
         return true;
       } catch {
@@ -452,6 +489,15 @@ export default function App() {
     },
     [profile, showToast, loadUserWorkspace]
   );
+
+  const handleGoOfferwall = useCallback(() => {
+    setTab('ganar');
+    showToast('Completa 1 oferta rápida en TimeWall y gana hasta x4 o más pts');
+    window.setTimeout(() => {
+      const el = document.getElementById('muro-ofertas');
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 120);
+  }, [showToast]);
 
   const handleCompleteTask = async (taskKey: string, title: string) => {
     if (!supabase || !profile) return;
@@ -736,6 +782,7 @@ export default function App() {
             onToggleTheme={() => setDarkMode((d) => !d)}
             onOpenAdmin={() => setTab('admin')}
             onGoEarn={() => setTab('ganar')}
+            onGoOfferwall={handleGoOfferwall}
             onGoWithdraw={() => setTab('retirar')}
             onClaimShortReward={handleClaimShortReward}
             onToast={showToast}

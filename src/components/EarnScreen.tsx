@@ -44,7 +44,7 @@ interface EarnScreenProps {
   adsWatchedToday: number;
   referralsCount: number;
   busyKey: string | null;
-  onClaimStreak: () => Promise<void>;
+  onClaimStreak: (multiplier?: 1 | 2) => Promise<void>;
   onCompleteAd: () => Promise<void>;
   onCompleteTask: (taskKey: string, title: string) => Promise<void>;
   onRedeemReferral: (code: string) => Promise<boolean>;
@@ -101,6 +101,7 @@ export function EarnScreen({
   const [adModalOpen, setAdModalOpen] = useState(false);
   const [adSecondsLeft, setAdSecondsLeft] = useState(AD_DURATION_SECONDS);
   const [adCrediting, setAdCrediting] = useState(false);
+  const [adMode, setAdMode] = useState<'anuncio' | 'streak_x2'>('anuncio');
   const adCompletedRef = useRef(false);
 
   // Track mandatory verification countdown end timestamps (ms) per task_key
@@ -168,18 +169,22 @@ export function EarnScreen({
     }
   }, [activeOfferwallUrl, profile.id]);
 
-  // Auto-credit rewarded ad when 15-second countdown completes
+  // Auto-credit rewarded ad or doubled daily streak bonus when 15s countdown completes
   const finishAdAutomatically = useCallback(async () => {
     if (adCompletedRef.current) return;
     adCompletedRef.current = true;
     setAdCrediting(true);
     try {
-      await onCompleteAd();
+      if (adMode === 'streak_x2') {
+        await onClaimStreak(2);
+      } else {
+        await onCompleteAd();
+      }
     } finally {
       setAdCrediting(false);
       setAdModalOpen(false);
     }
-  }, [onCompleteAd]);
+  }, [adMode, onClaimStreak, onCompleteAd]);
 
   useEffect(() => {
     if (!adModalOpen) return;
@@ -201,6 +206,15 @@ export function EarnScreen({
       return;
     }
     adCompletedRef.current = false;
+    setAdMode('anuncio');
+    setAdSecondsLeft(AD_DURATION_SECONDS);
+    setAdModalOpen(true);
+  };
+
+  const handleStartStreakX2 = () => {
+    if (profile.bloqueado || streakClaimedToday) return;
+    adCompletedRef.current = false;
+    setAdMode('streak_x2');
     setAdSecondsLeft(AD_DURATION_SECONDS);
     setAdModalOpen(true);
   };
@@ -397,27 +411,42 @@ export function EarnScreen({
             </div>
           </div>
 
-          <button
-            type="button"
-            disabled={streakClaimedToday || busyKey === 'racha' || profile.bloqueado}
-            onClick={() => void onClaimStreak()}
-            className={`mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-xl text-sm font-semibold transition-colors ${
-              streakClaimedToday
-                ? 'cursor-default bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
-                : 'bg-rose-600 text-white hover:bg-rose-700 disabled:opacity-60'
-            }`}
-          >
-            {streakClaimedToday ? (
-              <>
-                <Clock className="h-4 w-4" />
-                Vuelve en {nextClaimCountdown}
-              </>
-            ) : busyKey === 'racha' ? (
-              'Reclamando bono...'
-            ) : (
-              `Reclamar +${STREAK_REWARDS[activeDayIndex]} pts (×${currentMultiplier})`
+          <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+            <button
+              type="button"
+              disabled={streakClaimedToday || busyKey === 'racha' || profile.bloqueado}
+              onClick={() => void onClaimStreak(1)}
+              className={`flex h-12 flex-1 items-center justify-center gap-2 rounded-xl px-3 text-sm font-semibold transition-colors ${
+                streakClaimedToday
+                  ? 'cursor-default bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+                  : 'bg-rose-600 text-white hover:bg-rose-700 disabled:opacity-60'
+              }`}
+            >
+              {streakClaimedToday ? (
+                <>
+                  <Clock className="h-4 w-4" />
+                  Vuelve en {nextClaimCountdown}
+                </>
+              ) : busyKey === 'racha' ? (
+                'Reclamando...'
+              ) : (
+                `Reclamar +${STREAK_REWARDS[activeDayIndex]} pts`
+              )}
+            </button>
+
+            {!streakClaimedToday && !profile.bloqueado && busyKey !== 'racha' && (
+              <a
+                href={SPONSORED_DIRECT_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={handleStartStreakX2}
+                className="flex h-12 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 px-3 text-xs font-extrabold text-slate-950 shadow-sm transition-transform hover:brightness-110 active:scale-[0.98]"
+              >
+                <Flame className="h-4 w-4" />
+                {`Duplicar Bono x2 (+${STREAK_REWARDS[activeDayIndex] * 2} pts)`}
+              </a>
             )}
-          </button>
+          </div>
         </section>
 
         {/* Bloque 2: Videos y Anuncios Cortos (15s) */}
@@ -722,7 +751,10 @@ export function EarnScreen({
         )}
 
         {/* Muro de Ofertas y Juegos Integrado (TimeWall) */}
-        <div className="overflow-hidden rounded-2xl border border-emerald-200 bg-white shadow-sm dark:border-emerald-900/60 dark:bg-[#131720]">
+        <div
+          id="muro-ofertas"
+          className="scroll-mt-24 overflow-hidden rounded-2xl border border-emerald-200 bg-white shadow-sm dark:border-emerald-900/60 dark:bg-[#131720]"
+        >
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-emerald-200/80 bg-gradient-to-r from-emerald-50 to-teal-50 px-5 py-4 dark:border-emerald-900/50 dark:from-emerald-950/50 dark:to-teal-950/30">
             <div className="flex items-start gap-3">
               <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-sm">
@@ -954,7 +986,7 @@ export function EarnScreen({
           <div className="animate-slide-up w-full max-w-sm rounded-2xl bg-white p-6 text-center shadow-xl dark:bg-[#131720]">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                Video recompensado
+                {adMode === 'streak_x2' ? 'Duplicar Bono Diario x2' : 'Video recompensado'}
               </span>
               <button
                 type="button"
@@ -987,7 +1019,9 @@ export function EarnScreen({
             </div>
 
             <p className="mt-4 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
-              Recompensa: +{AD_REWARD_POINTS} puntos
+              {adMode === 'streak_x2'
+                ? `Recompensa x2: +${STREAK_REWARDS[activeDayIndex] * 2} puntos`
+                : `Recompensa: +${AD_REWARD_POINTS} puntos`}
             </p>
           </div>
         </div>

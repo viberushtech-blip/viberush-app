@@ -381,11 +381,14 @@ begin
 end;
 $$;
 
--- Reclamar recompensa (anuncio con límite configurable, racha con multiplicador o tarea dinámica)
+-- Reclamar recompensa (anuncio/short con multiplicador x1/x2, racha diaria con multiplicador x1/x2 o tarea dinámica)
+drop function if exists public.reclamar_recompensa(text, text, text);
+
 create or replace function public.reclamar_recompensa(
   p_tipo text,
   p_tarea_key text,
-  p_descripcion text
+  p_descripcion text,
+  p_multiplicador integer default 1
 )
 returns integer
 language plpgsql
@@ -398,12 +401,17 @@ declare
   v_cfg public.configuracion;
   v_tarea public.tareas;
   v_reward integer := 0;
+  v_mult integer := coalesce(p_multiplicador, 1);
   v_count integer;
   v_next_streak integer;
   v_rewards integer[] := array[20, 30, 40, 50, 65, 80, 100];
 begin
   if v_uid is null then
     raise exception 'Debes iniciar sesión';
+  end if;
+
+  if v_mult not in (1, 2) then
+    raise exception 'Multiplicador inválido';
   end if;
 
   select * into v_cfg from public.configuracion where id = 1;
@@ -419,7 +427,7 @@ begin
     if v_count >= coalesce(v_cfg.limite_anuncios_diario, 10) then
       raise exception 'Límite diario de anuncios alcanzado';
     end if;
-    v_reward := 10;
+    v_reward := 10 * v_mult;
   elsif p_tipo = 'racha' then
     if v_perfil.ultimo_checkin = current_date then
       raise exception 'Ya reclamaste tu bono diario de hoy';
@@ -429,7 +437,7 @@ begin
     else
       v_next_streak := 1;
     end if;
-    v_reward := v_rewards[((v_next_streak - 1) % 7) + 1];
+    v_reward := v_rewards[((v_next_streak - 1) % 7) + 1] * v_mult;
     update public.perfiles set racha_dias = v_next_streak, ultimo_checkin = current_date where id = v_uid;
   elsif p_tipo = 'tarea' then
     select * into v_tarea from public.tareas where tarea_key = p_tarea_key and activa = true;

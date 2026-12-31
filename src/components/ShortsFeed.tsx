@@ -13,6 +13,7 @@ import {
   RefreshCw,
   Share2,
   Shield,
+  Sparkles,
   Sun,
   Wallet,
   X,
@@ -27,6 +28,7 @@ import {
   SHORT_CATEGORIES,
   SHORT_REWARD_DURATION_SECONDS,
   SHORT_REWARD_POINTS,
+  SPONSORED_DIRECT_URL,
   ShortCategoryId,
   ShortDestacado,
   YouTubeShortItem,
@@ -38,6 +40,7 @@ import {
 const LIKES_STORAGE_KEY = 'vr_short_likes';
 const RING_RADIUS = 22;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+const X2_VERIFY_SECONDS = 10;
 
 function loadLikedIds(): string[] {
   try {
@@ -90,8 +93,9 @@ interface ShortsFeedProps {
   onToggleTheme: () => void;
   onOpenAdmin: () => void;
   onGoEarn: () => void;
+  onGoOfferwall: () => void;
   onGoWithdraw: () => void;
-  onClaimShortReward: (videoId: string, title: string) => Promise<boolean>;
+  onClaimShortReward: (videoId: string, title: string, multiplier?: 1 | 2) => Promise<boolean>;
   onToast: (msg: string) => void;
 }
 
@@ -106,6 +110,7 @@ export function ShortsFeed({
   onToggleTheme,
   onOpenAdmin,
   onGoEarn,
+  onGoOfferwall,
   onGoWithdraw,
   onClaimShortReward,
   onToast,
@@ -122,6 +127,8 @@ export function ShortsFeed({
   const [rewardedIds, setRewardedIds] = useState<string[]>([]);
   const [elapsedMs, setElapsedMs] = useState(0);
   const [claiming, setClaiming] = useState(false);
+  const [bonusVideo, setBonusVideo] = useState<{ videoId: string; title: string } | null>(null);
+  const [x2SecondsLeft, setX2SecondsLeft] = useState<number | null>(null);
   const [pageVisible, setPageVisible] = useState<boolean>(() =>
     typeof document === 'undefined' ? true : !document.hidden
   );
@@ -129,7 +136,8 @@ export function ShortsFeed({
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const slideRefs = useRef<(HTMLDivElement | null)[]>([]);
-  const claimedInFlightRef = useRef<Set<string>>(new Set());
+  const shownBonusRef = useRef<Set<string>>(new Set());
+  const x2ClaimedRef = useRef(false);
 
   const apiKey = (config.youtube_api_key ?? '').trim() || DEFAULT_YOUTUBE_API_KEY;
   const activeCategoryDef =
@@ -297,7 +305,7 @@ export function ShortsFeed({
     return () => window.clearInterval(timer);
   }, [activeVideo, pageVisible, limitReached, isActiveRewarded, profile.bloqueado, claiming]);
 
-  // Trigger automatic reward credit once ring hits 12s
+  // Open floating Bonus Multiplier card once 12s ring completes
   useEffect(() => {
     const totalMs = SHORT_REWARD_DURATION_SECONDS * 1000;
     if (
@@ -305,24 +313,78 @@ export function ShortsFeed({
       elapsedMs < totalMs ||
       limitReached ||
       isActiveRewarded ||
-      profile.bloqueado
+      profile.bloqueado ||
+      bonusVideo
     ) {
       return;
     }
 
     const vid = activeVideo.videoId;
-    if (claimedInFlightRef.current.has(vid)) return;
-    claimedInFlightRef.current.add(vid);
+    if (shownBonusRef.current.has(vid)) return;
+    shownBonusRef.current.add(vid);
+    x2ClaimedRef.current = false;
+    setX2SecondsLeft(null);
+    setBonusVideo({ videoId: vid, title: activeVideo.title });
+  }, [elapsedMs, activeVideo, limitReached, isActiveRewarded, profile.bloqueado, bonusVideo]);
 
+  // Run mandatory 10s verification countdown for x2 Multiplier bonus
+  useEffect(() => {
+    if (!bonusVideo || x2SecondsLeft === null) return;
+    if (x2SecondsLeft <= 0) {
+      if (x2ClaimedRef.current) return;
+      x2ClaimedRef.current = true;
+      setClaiming(true);
+      void (async () => {
+        const ok = await onClaimShortReward(bonusVideo.videoId, bonusVideo.title, 2);
+        if (ok) {
+          setRewardedIds((prev) =>
+            prev.includes(bonusVideo.videoId) ? prev : [...prev, bonusVideo.videoId]
+          );
+        }
+        setClaiming(false);
+        setX2SecondsLeft(null);
+        setBonusVideo(null);
+      })();
+      return;
+    }
+
+    const timer = window.setTimeout(
+      () => setX2SecondsLeft((s) => (s === null ? null : Math.max(0, s - 1))),
+      1000
+    );
+    return () => window.clearTimeout(timer);
+  }, [bonusVideo, x2SecondsLeft, onClaimShortReward]);
+
+  const handleClaimBaseReward = async () => {
+    if (!bonusVideo || claiming) return;
     setClaiming(true);
-    void (async () => {
-      const ok = await onClaimShortReward(vid, activeVideo.title);
-      if (ok) {
-        setRewardedIds((prev) => (prev.includes(vid) ? prev : [...prev, vid]));
-      }
-      setClaiming(false);
-    })();
-  }, [elapsedMs, activeVideo, limitReached, isActiveRewarded, profile.bloqueado, onClaimShortReward]);
+    const ok = await onClaimShortReward(bonusVideo.videoId, bonusVideo.title, 1);
+    if (ok) {
+      setRewardedIds((prev) =>
+        prev.includes(bonusVideo.videoId) ? prev : [...prev, bonusVideo.videoId]
+      );
+    }
+    setClaiming(false);
+    setX2SecondsLeft(null);
+    setBonusVideo(null);
+  };
+
+  const handleStartX2Bonus = () => {
+    x2ClaimedRef.current = false;
+    setX2SecondsLeft(X2_VERIFY_SECONDS);
+  };
+
+  const handleOpenX4Chest = () => {
+    setX2SecondsLeft(null);
+    setBonusVideo(null);
+    onGoOfferwall();
+  };
+
+  const handleDismissBonus = () => {
+    if (claiming) return;
+    setX2SecondsLeft(null);
+    setBonusVideo(null);
+  };
 
   const scrollToIndex = useCallback(
     (idx: number) => {
@@ -339,7 +401,15 @@ export function ShortsFeed({
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || activityOpen) return;
+      if (
+        tag === 'INPUT' ||
+        tag === 'TEXTAREA' ||
+        tag === 'SELECT' ||
+        activityOpen ||
+        bonusVideo
+      ) {
+        return;
+      }
       if (e.key === 'ArrowDown') {
         e.preventDefault();
         scrollToIndex(activeIndex + 1);
@@ -350,7 +420,7 @@ export function ShortsFeed({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeIndex, scrollToIndex, activityOpen]);
+  }, [activeIndex, scrollToIndex, activityOpen, bonusVideo]);
 
   const handleToggleLike = () => {
     if (!activeVideo) return;
@@ -953,6 +1023,101 @@ export function ShortsFeed({
                   );
                 })}
               </ul>
+            )}
+          </div>
+        </div>
+      )}
+      {/* Floating Bonus Multiplier Card (shown when 12s Short ring completes) */}
+      {bonusVideo && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-4 backdrop-blur-sm sm:items-center"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Recompensa lista"
+        >
+          <div className="animate-slide-up w-full max-w-sm rounded-3xl border border-amber-500/30 bg-[#131720] p-5 text-white shadow-2xl">
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-2 text-amber-400">
+                <Sparkles className="h-5 w-5" />
+                <span className="text-xs font-extrabold uppercase tracking-wider">
+                  ¡Recompensa lista!
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={handleDismissBonus}
+                disabled={claiming}
+                aria-label="Cerrar tarjeta de bonificación"
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10 text-slate-300 hover:bg-white/20 disabled:opacity-40"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <p className="mt-2 truncate text-xs text-slate-400">{bonusVideo.title}</p>
+
+            {x2SecondsLeft !== null ? (
+              <div className="mt-4 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 text-center">
+                <p className="text-xs font-semibold text-amber-300">
+                  Verificando patrocinador para bono x2
+                </p>
+                <p className="mt-1 font-mono text-3xl font-extrabold tabular-nums text-white">
+                  {claiming ? '✓' : `${x2SecondsLeft}s`}
+                </p>
+                <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-white/10">
+                  <div
+                    className="h-full rounded-full bg-amber-400 transition-all duration-1000 ease-linear"
+                    style={{
+                      width: `${Math.min(
+                        100,
+                        ((X2_VERIFY_SECONDS - x2SecondsLeft) / X2_VERIFY_SECONDS) * 100
+                      )}%`,
+                    }}
+                  />
+                </div>
+                <p className="mt-2 text-[11px] text-slate-300">
+                  {claiming
+                    ? 'Acreditando +20 puntos...'
+                    : 'Al llegar a 0s recibirás automáticamente +20 pts.'}
+                </p>
+              </div>
+            ) : (
+              <div className="mt-4 space-y-2.5">
+                <a
+                  href={SPONSORED_DIRECT_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={handleStartX2Bonus}
+                  className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 px-4 text-sm font-extrabold text-slate-950 shadow-lg transition-transform hover:brightness-110 active:scale-[0.98]"
+                >
+                  <Sparkles className="h-4 w-4" />
+                  ¡Multiplicar x2 (+20 pts)!
+                </a>
+
+                <button
+                  type="button"
+                  onClick={handleOpenX4Chest}
+                  className="flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-600/20 px-4 text-sm font-bold text-emerald-300 transition-colors hover:bg-emerald-600/30"
+                >
+                  ¡Cofre x4 (+40 pts)!
+                </button>
+
+                <button
+                  type="button"
+                  disabled={claiming}
+                  onClick={() => void handleClaimBaseReward()}
+                  className="flex h-11 w-full items-center justify-center rounded-xl border border-white/15 bg-white/5 px-4 text-xs font-semibold text-slate-200 transition-colors hover:bg-white/10 disabled:opacity-60"
+                >
+                  {claiming
+                    ? 'Acreditando...'
+                    : `Reclamar +${SHORT_REWARD_POINTS} pts`}
+                </button>
+
+                <p className="pt-1 text-center text-[10px] leading-snug text-slate-400">
+                  El multiplicador x2 abre el enlace patrocinado (verificación de 10s). El Cofre x4
+                  te lleva al Muro de Ofertas.
+                </p>
+              </div>
             )}
           </div>
         </div>
