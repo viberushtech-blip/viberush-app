@@ -29,8 +29,6 @@ import {
   AppConfig,
   COINS_PER_USD,
   DEFAULT_TIMEWALL_OID,
-  NEW_USER_BONUS_ADS_TARGET,
-  NEW_USER_BONUS_SHORTS_TARGET,
   Perfil,
   REFERRAL_REWARD_POINTS,
   SPONSORED_DIRECT_URL,
@@ -104,8 +102,6 @@ export function EarnScreen({
   adsWatchedToday,
   referralsCount,
   activeSecondsToday,
-  shortsCountToday,
-  bonusAdsWatched,
   bonusCompletedCount,
   bonusAlreadyClaimed,
   busyKey,
@@ -124,7 +120,6 @@ export function EarnScreen({
   const [copiedCode, setCopiedCode] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
 
-  // Real-time countdown ticker
   const [nowMs, setNowMs] = useState(() => Date.now());
   useEffect(() => {
     const id = window.setInterval(() => setNowMs(Date.now()), 1000);
@@ -165,7 +160,6 @@ export function EarnScreen({
   const withdrawalProgress = Math.min(100, (usdBalance / minWithdrawUsd) * 100);
   const canWithdraw = usdBalance >= minWithdrawUsd;
 
-  // Next locked active-time chest calculation
   const nextChest = ACTIVE_TIME_CHESTS.find((c) => activeSecondsToday < c.seconds) ?? null;
   const maxChestSeconds = ACTIVE_TIME_CHESTS[ACTIVE_TIME_CHESTS.length - 1].seconds;
   const activeTimeBarPct = Math.min(100, (activeSecondsToday / maxChestSeconds) * 100);
@@ -212,7 +206,6 @@ export function EarnScreen({
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
-  // Auto-credit rewarded ad or doubled daily streak bonus when 15s countdown completes
   const finishAdAutomatically = useCallback(async () => {
     if (adCompletedRef.current) return;
     adCompletedRef.current = true;
@@ -336,12 +329,11 @@ export function EarnScreen({
 
   return (
     <div className="space-y-6">
-      {/* 1. ENCABEZADO VIBRANTE ESTILO REEL RUSH */}
-      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#FF2E63] via-[#E11D48] to-[#FF7A18] p-5 text-white shadow-lg sm:p-7">
-        {/* Soft decorative ambient arcs (compositor-friendly, no clutter) */}
+      {/* 1. TARJETA SUPERIOR CON DEGRADADO VIBRANTE ROSADO-NARANJA */}
+      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#FF2E63] via-[#F43F5E] to-[#FF7A18] p-5 text-white shadow-xl shadow-rose-500/20 sm:p-7">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -right-12 -top-12 h-48 w-48 rounded-full bg-amber-300/20 blur-2xl"
+          className="pointer-events-none absolute -right-12 -top-14 h-52 w-52 rounded-full bg-amber-300/25 blur-2xl"
         />
         <div
           aria-hidden="true"
@@ -351,17 +343,17 @@ export function EarnScreen({
         <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
             <p className="text-xs font-semibold text-white/85">Saldo de monedas</p>
-            <div className="mt-1 flex items-center gap-3">
-              <CoinIcon className="h-10 w-10 shrink-0 drop-shadow-sm sm:h-11 sm:w-11" />
+            <div className="mt-1.5 flex items-center gap-3">
+              <CoinIcon className="h-11 w-11 shrink-0 drop-shadow-md sm:h-12 sm:w-12" />
               <div className="min-w-0">
-                <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-                  <span className="font-mono text-3xl font-extrabold tracking-tight tabular-nums sm:text-4xl">
+                <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                  <span className="font-mono text-4xl font-extrabold tracking-tight tabular-nums sm:text-5xl">
                     {formatPoints(profile.puntos)}
                   </span>
-                  <span className="text-sm font-semibold text-white/90">monedas</span>
+                  <span className="text-sm font-bold text-white/90">monedas</span>
                 </div>
-                <p className="mt-0.5 font-mono text-xs font-semibold tabular-nums text-amber-100">
-                  ≈ ${formatUsd(usdBalance)} USD · {formatPoints(COINS_PER_USD)} monedas = $1.00 USD
+                <p className="mt-1 font-mono text-xs font-semibold tabular-nums text-amber-100">
+                  ≈ ${formatUsd(usdBalance)} USD · {formatPoints(COINS_PER_USD)} = $1.00 USD
                 </p>
               </div>
             </div>
@@ -385,7 +377,7 @@ export function EarnScreen({
             <button
               type="button"
               onClick={onGoWithdraw}
-              className="flex h-12 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-2xl bg-white px-6 text-sm font-extrabold text-[#E11D48] shadow-sm transition-transform hover:bg-rose-50 active:scale-[0.98] sm:flex-none"
+              className="flex h-12 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-white px-7 text-sm font-extrabold text-[#E11D48] shadow-md transition-transform hover:bg-rose-50 active:scale-[0.97] sm:flex-none"
             >
               Retirar
               <ArrowRight className="h-4 w-4" />
@@ -394,7 +386,7 @@ export function EarnScreen({
               type="button"
               onClick={onRefresh}
               aria-label="Actualizar ganancias"
-              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/15 text-white backdrop-blur-sm transition-colors hover:bg-white/25"
+              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white/15 text-white backdrop-blur-sm transition-colors hover:bg-white/25"
             >
               <RefreshCw className="h-4 w-4" />
             </button>
@@ -402,185 +394,170 @@ export function EarnScreen({
         </div>
       </section>
 
-      {/* 2. BARRA DE 4 ACCESOS RÁPIDOS CON INSIGNIAS DE MONEDAS */}
-      <nav aria-label="Accesos rápidos de recompensas" className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      {/* 2. FILA DE 4 ICONOS CIRCULARES CON INSIGNIAS ROJAS */}
+      <nav aria-label="Accesos rápidos de recompensas" className="grid grid-cols-4 gap-2 sm:gap-4">
         <button
           type="button"
           onClick={onGoShorts}
-          className="group flex min-h-[88px] flex-col items-center justify-center gap-1.5 rounded-2xl border border-slate-200 bg-white px-3 py-3 text-center transition-all hover:border-rose-300 active:scale-[0.98] dark:border-slate-800 dark:bg-[#131720] dark:hover:border-rose-800"
+          className="group flex flex-col items-center gap-2 rounded-2xl py-2 transition-transform active:scale-95"
         >
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-rose-50 text-rose-600 transition-transform group-hover:scale-105 dark:bg-rose-950/50 dark:text-rose-400">
-            <Play className="h-5 w-5 fill-current" />
+          <span className="relative flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-rose-500 to-orange-500 text-white shadow-md shadow-rose-500/20 transition-transform group-hover:scale-105 sm:h-16 sm:w-16">
+            <Play className="h-6 w-6 fill-current" />
+            <span className="absolute -bottom-1.5 rounded-full bg-[#E11D48] px-2 py-0.5 font-mono text-[10px] font-extrabold leading-none text-white ring-2 ring-[#F5F6F8] dark:ring-[#0B0D12]">
+              +10
+            </span>
           </span>
-          <span className="whitespace-nowrap text-xs font-bold text-slate-900 dark:text-white">
+          <span className="mt-0.5 text-center text-[11px] font-bold leading-tight text-slate-800 dark:text-slate-100 sm:text-xs">
             Ver Videos
-          </span>
-          <span className="font-mono text-[11px] font-semibold tabular-nums text-rose-600 dark:text-rose-400">
-            +20
           </span>
         </button>
 
         <button
           type="button"
           onClick={() => scrollToSection('invita-gana')}
-          className="group flex min-h-[88px] flex-col items-center justify-center gap-1.5 rounded-2xl border border-slate-200 bg-white px-3 py-3 text-center transition-all hover:border-amber-300 active:scale-[0.98] dark:border-slate-800 dark:bg-[#131720] dark:hover:border-amber-800"
+          className="group flex flex-col items-center gap-2 rounded-2xl py-2 transition-transform active:scale-95"
         >
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-50 text-amber-600 transition-transform group-hover:scale-105 dark:bg-amber-950/50 dark:text-amber-400">
-            <Users className="h-5 w-5" />
+          <span className="relative flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-amber-400 to-orange-500 text-white shadow-md shadow-amber-500/20 transition-transform group-hover:scale-105 sm:h-16 sm:w-16">
+            <Users className="h-6 w-6" />
+            <span className="absolute -bottom-1.5 rounded-full bg-[#E11D48] px-2 py-0.5 font-mono text-[10px] font-extrabold leading-none text-white ring-2 ring-[#F5F6F8] dark:ring-[#0B0D12]">
+              +500
+            </span>
           </span>
-          <span className="whitespace-nowrap text-xs font-bold text-slate-900 dark:text-white">
+          <span className="mt-0.5 text-center text-[11px] font-bold leading-tight text-slate-800 dark:text-slate-100 sm:text-xs">
             Invitar
-          </span>
-          <span className="font-mono text-[11px] font-semibold tabular-nums text-amber-600 dark:text-amber-400">
-            +5,000
           </span>
         </button>
 
         <button
           type="button"
           onClick={() => scrollToSection('muro-ofertas')}
-          className="group flex min-h-[88px] flex-col items-center justify-center gap-1.5 rounded-2xl border border-slate-200 bg-white px-3 py-3 text-center transition-all hover:border-emerald-300 active:scale-[0.98] dark:border-slate-800 dark:bg-[#131720] dark:hover:border-emerald-800"
+          className="group flex flex-col items-center gap-2 rounded-2xl py-2 transition-transform active:scale-95"
         >
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 transition-transform group-hover:scale-105 dark:bg-emerald-950/50 dark:text-emerald-400">
-            <TrendingUp className="h-5 w-5" />
+          <span className="relative flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-emerald-400 to-teal-600 text-white shadow-md shadow-emerald-500/20 transition-transform group-hover:scale-105 sm:h-16 sm:w-16">
+            <TrendingUp className="h-6 w-6" />
+            <span className="absolute -bottom-1.5 rounded-full bg-[#E11D48] px-2 py-0.5 font-mono text-[10px] font-extrabold leading-none text-white ring-2 ring-[#F5F6F8] dark:ring-[#0B0D12]">
+              +50K
+            </span>
           </span>
-          <span className="whitespace-nowrap text-xs font-bold text-slate-900 dark:text-white">
+          <span className="mt-0.5 text-center text-[11px] font-bold leading-tight text-slate-800 dark:text-slate-100 sm:text-xs">
             Muro Ofertas
-          </span>
-          <span className="font-mono text-[11px] font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
-            +50K
           </span>
         </button>
 
-        {/* Special animated button: Bono $1 Nuevo */}
         <button
           type="button"
           onClick={onOpenNewUserBonus}
-          className="animate-bonus-float relative flex min-h-[88px] flex-col items-center justify-center gap-1.5 overflow-hidden rounded-2xl bg-gradient-to-br from-amber-400 via-orange-500 to-rose-600 px-3 py-3 text-center text-white shadow-md transition-transform hover:brightness-105 active:scale-[0.97]"
+          className="animate-bonus-float group flex flex-col items-center gap-2 rounded-2xl py-2 transition-transform active:scale-95"
         >
-          <span
-            aria-hidden="true"
-            className="animate-shimmer pointer-events-none absolute inset-y-0 left-0 w-1/2 -skew-x-12 bg-gradient-to-r from-transparent via-white/30 to-transparent"
-          />
-          <span className="relative flex h-10 w-10 items-center justify-center rounded-xl bg-white/20 backdrop-blur-sm">
-            <Gift className="h-5 w-5" />
+          <span className="relative flex h-14 w-14 items-center justify-center overflow-visible rounded-full bg-gradient-to-br from-[#6366F1] via-[#8B5CF6] to-[#EC4899] text-white shadow-md shadow-violet-500/30 transition-transform group-hover:scale-105 sm:h-16 sm:w-16">
+            <Gift className="h-6 w-6" />
+            <span className="absolute -bottom-1.5 rounded-full bg-[#E11D48] px-2 py-0.5 font-mono text-[10px] font-extrabold leading-none text-white ring-2 ring-[#F5F6F8] dark:ring-[#0B0D12]">
+              {bonusAlreadyClaimed ? 'Listo' : `$1 · ${bonusCompletedCount}/3`}
+            </span>
           </span>
-          <span className="relative whitespace-nowrap text-xs font-extrabold">
+          <span className="mt-0.5 text-center text-[11px] font-extrabold leading-tight text-[#E11D48] dark:text-rose-400 sm:text-xs">
             Bono $1 Nuevo
-          </span>
-          <span className="relative font-mono text-[11px] font-bold tabular-nums text-amber-100">
-            {bonusAlreadyClaimed
-              ? 'Solicitado'
-              : `${bonusCompletedCount}/3 · ${shortsCountToday}/${NEW_USER_BONUS_SHORTS_TARGET} · ${bonusAdsWatched}/${NEW_USER_BONUS_ADS_TARGET}`}
           </span>
         </button>
       </nav>
 
-      {/* 3. TARJETA "BONO POR TIEMPO ACTIVO" CON 5 COFRES PROGRESIVOS */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#131720] sm:p-6">
-        <div className="flex flex-wrap items-start justify-between gap-3">
+      {/* 3. TARJETA "BONO POR TIEMPO ACTIVO" CON FILA HORIZONTAL DE 5 COFRES DORADOS */}
+      <section className="rounded-3xl border border-amber-200/80 bg-white p-4 shadow-sm dark:border-amber-900/40 dark:bg-[#131720] sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="flex items-center gap-2 text-lg font-extrabold text-slate-900 dark:text-white">
+            <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white sm:text-lg">
               <Timer className="h-5 w-5 text-amber-500" />
               Bono por Tiempo Activo
             </h2>
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              Navega o mira Shorts para desbloquear cofres diarios progresivos.
-            </p>
-          </div>
-          <div className="text-right">
-            <p className="font-mono text-lg font-bold tabular-nums text-slate-900 dark:text-white">
-              {formatActiveClock(activeSecondsToday)}
-            </p>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
               {nextChest
-                ? `Próximo cofre en ${formatActiveClock(Math.max(0, nextChest.seconds - activeSecondsToday))}`
-                : 'Todos desbloqueados hoy'}
+                ? `Siguiente cofre en ${formatActiveClock(Math.max(0, nextChest.seconds - activeSecondsToday))}`
+                : 'Todos los cofres desbloqueados hoy'}
             </p>
           </div>
+          <span className="rounded-full bg-amber-50 px-3 py-1 font-mono text-xs font-extrabold tabular-nums text-amber-700 dark:bg-amber-950/50 dark:text-amber-300">
+            {formatActiveClock(activeSecondsToday)}
+          </span>
         </div>
 
-        {/* Continuous progress rail */}
-        <div className="mt-4 h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+        {/* Continuous golden progress bar */}
+        <div className="mt-3.5 h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
           <div
             className="h-full rounded-full bg-gradient-to-r from-amber-400 via-orange-500 to-rose-500 transition-all duration-500"
             style={{ width: `${activeTimeBarPct}%` }}
           />
         </div>
 
-        {/* 5 progressive chests grid */}
-        <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-5">
+        {/* Horizontal row of 5 golden chests */}
+        <div className="mt-4 grid grid-cols-5 gap-1.5 sm:gap-3">
           {ACTIVE_TIME_CHESTS.map((chest) => {
             const isClaimed = completedTaskKeys.includes(chest.key);
             const isUnlocked = activeSecondsToday >= chest.seconds;
             const isBusy = busyKey === chest.key;
             const visualState = isClaimed ? 'claimed' : isUnlocked ? 'ready' : 'locked';
-            const remainingSec = Math.max(0, chest.seconds - activeSecondsToday);
 
             return (
-              <div
+              <button
                 key={chest.key}
-                className={`flex flex-col items-center justify-between rounded-2xl border p-3 text-center transition-colors ${
+                type="button"
+                disabled={!isUnlocked || isClaimed || isBusy || profile.bloqueado}
+                onClick={() => {
+                  if (isUnlocked && !isClaimed) void onClaimTimeChest(chest);
+                }}
+                aria-label={`Cofre ${chest.label} (+${chest.points} puntos)`}
+                className={`flex flex-col items-center justify-between rounded-2xl border px-1 py-2.5 text-center transition-all sm:px-2 sm:py-3 ${
                   isClaimed
-                    ? 'border-emerald-200 bg-emerald-50/70 dark:border-emerald-900/60 dark:bg-emerald-950/30'
+                    ? 'cursor-default border-emerald-200 bg-emerald-50/70 dark:border-emerald-900/50 dark:bg-emerald-950/25'
                     : isUnlocked
-                      ? 'border-amber-300 bg-amber-50/90 dark:border-amber-700/70 dark:bg-amber-950/30'
-                      : 'border-slate-200 bg-slate-50/70 dark:border-slate-800 dark:bg-slate-900/50'
+                      ? 'animate-bonus-float cursor-pointer border-amber-400 bg-gradient-to-b from-amber-50 to-orange-50 shadow-sm hover:brightness-105 active:scale-95 dark:border-amber-600/80 dark:from-amber-950/40 dark:to-orange-950/30'
+                      : 'cursor-default border-slate-100 bg-slate-50/70 dark:border-slate-800/80 dark:bg-slate-900/50'
                 }`}
               >
-                <span className="font-mono text-[11px] font-semibold tabular-nums text-slate-600 dark:text-slate-300">
-                  {chest.label}
-                </span>
-                <div className={`my-2 ${isUnlocked && !isClaimed ? 'animate-bonus-float' : ''}`}>
-                  <TreasureChestSvg state={visualState} className="h-12 w-14" />
-                </div>
+                {/* Top points label */}
                 <span
-                  className={`font-mono text-xs font-extrabold tabular-nums ${
+                  className={`font-mono text-[11px] font-extrabold tabular-nums sm:text-xs ${
+                    isClaimed
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : isUnlocked
+                        ? 'text-rose-600 dark:text-rose-400'
+                        : 'text-amber-600 dark:text-amber-400'
+                  }`}
+                >
+                  +{chest.points}
+                </span>
+
+                {/* Golden chest SVG */}
+                <TreasureChestSvg
+                  state={visualState}
+                  className="my-1.5 h-10 w-11 sm:h-12 sm:w-14"
+                />
+
+                {/* Bottom time / claim label */}
+                <span
+                  className={`whitespace-nowrap font-mono text-[10px] font-bold tabular-nums sm:text-[11px] ${
                     isClaimed
                       ? 'text-emerald-700 dark:text-emerald-300'
                       : isUnlocked
-                        ? 'text-amber-700 dark:text-amber-300'
+                        ? 'rounded-full bg-[#E11D48] px-2 py-0.5 text-white'
                         : 'text-slate-500 dark:text-slate-400'
                   }`}
                 >
-                  +{chest.points} pts
+                  {isClaimed ? 'Abierto' : isBusy ? '...' : isUnlocked ? 'Abrir' : chest.label}
                 </span>
-
-                <div className="mt-2.5 w-full">
-                  {isClaimed ? (
-                    <span className="flex h-9 w-full items-center justify-center gap-1 rounded-xl bg-emerald-600/15 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
-                      <Check className="h-3.5 w-3.5" />
-                      Abierto
-                    </span>
-                  ) : isUnlocked ? (
-                    <button
-                      type="button"
-                      disabled={isBusy || profile.bloqueado}
-                      onClick={() => void onClaimTimeChest(chest)}
-                      className="flex h-9 w-full items-center justify-center rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 text-[11px] font-extrabold text-slate-950 transition-transform hover:brightness-105 active:scale-[0.97] disabled:opacity-60"
-                    >
-                      {isBusy ? 'Abriendo...' : 'Abrir'}
-                    </button>
-                  ) : (
-                    <span className="flex h-9 w-full items-center justify-center rounded-xl bg-slate-200/70 font-mono text-[11px] font-semibold tabular-nums text-slate-500 dark:bg-slate-800 dark:text-slate-400">
-                      {formatActiveClock(remainingSec)}
-                    </span>
-                  )}
-                </div>
-              </div>
+              </button>
             );
           })}
         </div>
       </section>
 
       {/* 4. BONO DIARIO + ANUNCIOS CORTOS */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         {/* Bono Diario y Racha */}
-        <section className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#131720]">
+        <section className="flex flex-col justify-between rounded-3xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#131720]">
           <div>
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h2 className="flex items-center gap-2 text-base font-bold text-slate-900 dark:text-white">
+                <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
                   <Flame className="h-5 w-5 text-amber-500" />
                   Bono Diario y Racha
                 </h2>
@@ -603,7 +580,7 @@ export function EarnScreen({
                   )}
                 </p>
               </div>
-              <span className="shrink-0 font-mono text-xs font-semibold tabular-nums text-rose-600 dark:text-rose-400">
+              <span className="shrink-0 font-mono text-xs font-bold tabular-nums text-rose-600 dark:text-rose-400">
                 ×{currentMultiplier}
               </span>
             </div>
@@ -624,7 +601,7 @@ export function EarnScreen({
                     }`}
                   >
                     <span className="text-[10px] font-medium">D{idx + 1}</span>
-                    <span className="mt-0.5 font-mono text-[11px] font-semibold tabular-nums">
+                    <span className="mt-0.5 font-mono text-[11px] font-bold tabular-nums">
                       {pts}
                     </span>
                   </div>
@@ -638,10 +615,10 @@ export function EarnScreen({
               type="button"
               disabled={streakClaimedToday || busyKey === 'racha' || profile.bloqueado}
               onClick={() => void onClaimStreak(1)}
-              className={`flex h-12 flex-1 items-center justify-center gap-2 rounded-xl px-3 text-sm font-semibold transition-colors ${
+              className={`flex h-12 flex-1 items-center justify-center gap-2 rounded-full px-4 text-sm font-bold transition-colors ${
                 streakClaimedToday
                   ? 'cursor-default bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
-                  : 'bg-rose-600 text-white hover:bg-rose-700 disabled:opacity-60'
+                  : 'bg-gradient-to-r from-[#FF5F6D] to-[#E11D48] text-white shadow-sm hover:brightness-105 disabled:opacity-60'
               }`}
             >
               {streakClaimedToday ? (
@@ -662,27 +639,27 @@ export function EarnScreen({
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={handleStartStreakX2}
-                className="flex h-12 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 px-3 text-xs font-extrabold text-slate-950 shadow-sm transition-transform hover:brightness-110 active:scale-[0.98]"
+                className="flex h-12 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-gradient-to-r from-amber-400 to-orange-500 px-4 text-xs font-extrabold text-slate-950 shadow-sm transition-transform hover:brightness-105 active:scale-[0.98]"
               >
                 <Flame className="h-4 w-4" />
-                {`Duplicar Bono x2 (+${STREAK_REWARDS[activeDayIndex] * 2} pts)`}
+                {`Duplicar x2 (+${STREAK_REWARDS[activeDayIndex] * 2})`}
               </a>
             )}
           </div>
         </section>
 
         {/* Videos y Anuncios Cortos (15s) */}
-        <section className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#131720]">
+        <section className="flex flex-col justify-between rounded-3xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#131720]">
           <div>
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h2 className="flex items-center gap-2 text-base font-bold text-slate-900 dark:text-white">
+                <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
                   <Play className="h-5 w-5 text-rose-500" />
                   Videos y Anuncios Cortos
                 </h2>
                 <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
                   Mira un anuncio patrocinado de {AD_DURATION_SECONDS}s y recibe{' '}
-                  <span className="font-mono font-semibold text-slate-900 dark:text-white">
+                  <span className="font-mono font-bold text-slate-900 dark:text-white">
                     +{AD_REWARD_POINTS} pts
                   </span>{' '}
                   automáticamente.
@@ -702,7 +679,7 @@ export function EarnScreen({
               </div>
               <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
                 <div
-                  className="h-full rounded-full bg-rose-600 transition-all duration-300"
+                  className="h-full rounded-full bg-gradient-to-r from-[#FF5F6D] to-[#E11D48] transition-all duration-300"
                   style={{ width: `${Math.min(100, (adsWatchedToday / dailyAdLimit) * 100)}%` }}
                 />
               </div>
@@ -715,7 +692,7 @@ export function EarnScreen({
               target="_blank"
               rel="noopener noreferrer"
               onClick={handleStartAd}
-              className="mt-5 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white transition-colors hover:bg-slate-800 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-200"
+              className="mt-5 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-slate-900 px-5 text-sm font-bold text-white transition-colors hover:bg-slate-800 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-200"
             >
               <Play className="h-4 w-4" />
               {`Ver anuncio ${AD_DURATION_SECONDS}s (+${AD_REWARD_POINTS} pts)`}
@@ -724,7 +701,7 @@ export function EarnScreen({
             <button
               type="button"
               disabled
-              className="mt-5 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white opacity-50 dark:bg-white dark:text-slate-900"
+              className="mt-5 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-slate-900 px-5 text-sm font-bold text-white opacity-50 dark:bg-white dark:text-slate-900"
             >
               <Play className="h-4 w-4" />
               {busyKey === 'anuncio' ? 'Acreditando...' : 'Límite diario alcanzado'}
@@ -733,31 +710,28 @@ export function EarnScreen({
         </section>
       </div>
 
-      {/* Banner Nativo de Adsterra (estrictamente fuera del reproductor Shorts) */}
-      <AdsterraNativeBanner />
-
-      {/* 5. TAREAS DE PRINCIPIANTE + MURO DE OFERTAS TIMEWALL */}
-      <section className="space-y-4">
-        <div className="flex flex-wrap items-end justify-between gap-2">
+      {/* 5. LISTA "TAREAS DE PRINCIPIANTE" CON BOTONES REDONDEADOS ROSADO VIBRANTE */}
+      <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-[#131720] sm:p-6">
+        <div className="flex items-end justify-between gap-2 pb-3">
           <div>
             <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">
               Tareas de Principiante
             </h2>
             <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-              Completa actividades verificadas y reclama tus monedas al instante.
+              Completa actividades rápidas y reclama tus monedas.
             </p>
           </div>
-          <span className="font-mono text-xs tabular-nums text-slate-500 dark:text-slate-400">
+          <span className="font-mono text-xs font-semibold tabular-nums text-slate-500 dark:text-slate-400">
             {sortedTasks.length} activas
           </span>
         </div>
 
         {sortedTasks.length === 0 ? (
-          <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-[#131720] dark:text-slate-400">
+          <div className="py-10 text-center text-sm text-slate-500 dark:text-slate-400">
             No hay tareas activas en este momento. Vuelve pronto.
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <div className="divide-y divide-slate-100 dark:divide-slate-800">
             {sortedTasks.map((task) => {
               const done = completedTaskKeys.includes(task.tarea_key);
               const isBusy = busyKey === task.tarea_key;
@@ -784,93 +758,83 @@ export function EarnScreen({
                 : 0;
 
               const shareVerified = verifiedActionKeys.includes('compartir_codigo');
+              const rewardBadge = `+${formatPoints(task.recompensa_puntos)}`;
 
               return (
                 <article
                   key={task.id}
-                  className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 transition-colors hover:border-slate-300 dark:border-slate-800 dark:bg-[#131720] dark:hover:border-slate-700"
+                  className="flex items-center justify-between gap-3 py-4 first:pt-2 last:pb-1 sm:gap-4"
                 >
-                  <div>
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="flex items-center gap-1 text-slate-500 dark:text-slate-400">
-                        <Clock className="h-3.5 w-3.5" />
+                  <div className="flex min-w-0 flex-1 items-start gap-3">
+                    <span
+                      className={`mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl ${
+                        done
+                          ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-400'
+                          : 'bg-rose-50 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400'
+                      }`}
+                    >
+                      {done ? (
+                        <Check className="h-5 w-5" />
+                      ) : isShareTask ? (
+                        <Share2 className="h-4 w-4" />
+                      ) : externalUrl ? (
+                        <ExternalLink className="h-4 w-4" />
+                      ) : (
+                        <Gift className="h-4 w-4" />
+                      )}
+                    </span>
+
+                    <div className="min-w-0 flex-1">
+                      <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                        {task.titulo}
+                      </h3>
+                      <p className="mt-0.5 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                        {task.descripcion}
+                      </p>
+                      <p className="mt-1 flex items-center gap-1.5 text-[11px] font-medium text-slate-400 dark:text-slate-500">
+                        <Clock className="h-3 w-3" />
                         {task.tiempo_estimado || '2 min'}
-                      </span>
-                      <span className="font-mono font-semibold tabular-nums text-rose-600 dark:text-rose-400">
-                        +{formatPoints(task.recompensa_puntos)} pts
-                      </span>
-                    </div>
+                        {!done && isSurveyTask && ' · 3 preguntas rápidas'}
+                        {!done && externalUrl && !timerStarted && ` · Verificación ${EXTERNAL_TASK_VERIFY_SECONDS}s`}
+                      </p>
 
-                    <h3 className="mt-2.5 text-sm font-bold text-slate-900 dark:text-white">
-                      {task.titulo}
-                    </h3>
-                    <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-                      {task.descripcion}
-                    </p>
-
-                    {!done && (
-                      <div className="mt-2.5">
-                        {isSurveyTask && (
-                          <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                            Requiere responder 3 preguntas rápidas.
-                          </p>
-                        )}
-                        {isProfileTask && (
-                          <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                            Revisa y confirma el estado de tu cuenta.
-                          </p>
-                        )}
-                        {isShareTask && !shareVerified && (
-                          <p className="text-[11px] font-medium text-amber-600 dark:text-amber-400">
-                            Comparte o copia tu enlace de invitación para desbloquear.
-                          </p>
-                        )}
-                        {externalUrl && !timerStarted && (
-                          <p className="text-[11px] font-medium text-amber-600 dark:text-amber-400">
-                            Abre el enlace patrocinado y espera {EXTERNAL_TASK_VERIFY_SECONDS}s para reclamar.
-                          </p>
-                        )}
-                        {timerStarted && !timerFinished && (
-                          <div className="space-y-1.5">
-                            <p className="flex items-center justify-between text-[11px] font-semibold text-rose-600 dark:text-rose-400">
-                              <span>Verificando tarea...</span>
-                              <span className="font-mono tabular-nums">{secondsLeft}s</span>
-                            </p>
-                            <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-                              <div
-                                className="h-full rounded-full bg-rose-600 transition-all duration-300"
-                                style={{ width: `${timerProgress}%` }}
-                              />
-                            </div>
+                      {!done && timerStarted && !timerFinished && (
+                        <div className="mt-2 max-w-[220px] space-y-1">
+                          <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                            <div
+                              className="h-full rounded-full bg-gradient-to-r from-[#FF5F6D] to-[#E11D48] transition-all duration-300"
+                              style={{ width: `${timerProgress}%` }}
+                            />
                           </div>
-                        )}
-                      </div>
-                    )}
+                        </div>
+                      )}
+                    </div>
                   </div>
 
-                  <div className="mt-4 flex gap-2">
+                  {/* Right vibrant rounded pink action button */}
+                  <div className="flex shrink-0 items-center gap-1.5">
                     {done ? (
-                      <div className="flex h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-50 text-xs font-semibold text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
+                      <span className="flex h-10 items-center justify-center gap-1 whitespace-nowrap rounded-full bg-emerald-50 px-4 text-xs font-bold text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
                         <Check className="h-3.5 w-3.5" />
-                        Completada
-                      </div>
+                        Lista
+                      </span>
                     ) : isSurveyTask ? (
                       <button
                         type="button"
                         disabled={isBusy || profile.bloqueado}
                         onClick={() => setActiveSurveyTask(task)}
-                        className="flex h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-rose-600 px-4 text-xs font-semibold text-white transition-colors hover:bg-rose-700 disabled:opacity-60"
+                        className="flex h-10 min-w-[78px] items-center justify-center whitespace-nowrap rounded-full bg-gradient-to-r from-[#FF5F6D] to-[#E11D48] px-4 font-mono text-xs font-extrabold tabular-nums text-white shadow-sm transition-transform hover:brightness-105 active:scale-95 disabled:opacity-60"
                       >
-                        Responder encuesta
+                        {rewardBadge}
                       </button>
                     ) : isProfileTask ? (
                       <button
                         type="button"
                         disabled={isBusy || profile.bloqueado}
                         onClick={() => setActiveProfileTask(task)}
-                        className="flex h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-rose-600 px-4 text-xs font-semibold text-white transition-colors hover:bg-rose-700 disabled:opacity-60"
+                        className="flex h-10 min-w-[78px] items-center justify-center whitespace-nowrap rounded-full bg-gradient-to-r from-[#FF5F6D] to-[#E11D48] px-4 font-mono text-xs font-extrabold tabular-nums text-white shadow-sm transition-transform hover:brightness-105 active:scale-95 disabled:opacity-60"
                       >
-                        Revisar perfil
+                        {rewardBadge}
                       </button>
                     ) : isShareTask && !externalUrl ? (
                       shareVerified ? (
@@ -878,19 +842,18 @@ export function EarnScreen({
                           type="button"
                           disabled={isBusy || profile.bloqueado}
                           onClick={() => void onCompleteTask(task.tarea_key, task.titulo)}
-                          className="flex h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-60"
+                          className="flex h-10 min-w-[88px] items-center justify-center whitespace-nowrap rounded-full bg-emerald-600 px-4 text-xs font-extrabold text-white shadow-sm transition-colors hover:bg-emerald-700 disabled:opacity-60"
                         >
-                          {isBusy ? 'Acreditando...' : 'Reclamar recompensa'}
+                          {isBusy ? '...' : `Reclamar`}
                         </button>
                       ) : (
                         <button
                           type="button"
                           disabled={profile.bloqueado}
                           onClick={handleShareReferral}
-                          className="flex h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-rose-600 px-4 text-xs font-semibold text-white transition-colors hover:bg-rose-700 disabled:opacity-60"
+                          className="flex h-10 min-w-[78px] items-center justify-center whitespace-nowrap rounded-full bg-gradient-to-r from-[#FF5F6D] to-[#E11D48] px-4 font-mono text-xs font-extrabold tabular-nums text-white shadow-sm transition-transform hover:brightness-105 active:scale-95 disabled:opacity-60"
                         >
-                          <Share2 className="h-3.5 w-3.5" />
-                          Compartir enlace
+                          {rewardBadge}
                         </button>
                       )
                     ) : externalUrl ? (
@@ -900,10 +863,9 @@ export function EarnScreen({
                           target="_blank"
                           rel="noopener noreferrer"
                           onClick={() => startTaskTimer(task.tarea_key, EXTERNAL_TASK_VERIFY_SECONDS)}
-                          className="flex h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-rose-600 px-4 text-xs font-semibold text-white transition-colors hover:bg-rose-700"
+                          className="flex h-10 min-w-[78px] items-center justify-center whitespace-nowrap rounded-full bg-gradient-to-r from-[#FF5F6D] to-[#E11D48] px-4 font-mono text-xs font-extrabold tabular-nums text-white shadow-sm transition-transform hover:brightness-105 active:scale-95"
                         >
-                          <ExternalLink className="h-3.5 w-3.5" />
-                          Iniciar tarea
+                          {rewardBadge}
                         </a>
                       ) : !timerFinished ? (
                         <>
@@ -911,17 +873,17 @@ export function EarnScreen({
                             href={externalUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                            className="flex h-10 w-10 items-center justify-center rounded-full border border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
                             aria-label="Reabrir enlace"
                           >
-                            <ExternalLink className="h-4 w-4" />
+                            <ExternalLink className="h-3.5 w-3.5" />
                           </a>
                           <button
                             type="button"
                             disabled
-                            className="flex h-11 flex-1 cursor-not-allowed items-center justify-center gap-1.5 rounded-xl bg-slate-100 px-4 font-mono text-xs font-semibold tabular-nums text-slate-500 dark:bg-slate-800 dark:text-slate-400"
+                            className="flex h-10 min-w-[66px] cursor-not-allowed items-center justify-center rounded-full bg-slate-100 px-3 font-mono text-xs font-bold tabular-nums text-slate-500 dark:bg-slate-800 dark:text-slate-400"
                           >
-                            Espera {secondsLeft}s
+                            {secondsLeft}s
                           </button>
                         </>
                       ) : (
@@ -929,9 +891,9 @@ export function EarnScreen({
                           type="button"
                           disabled={isBusy || profile.bloqueado}
                           onClick={() => void onCompleteTask(task.tarea_key, task.titulo)}
-                          className="flex h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-60"
+                          className="flex h-10 min-w-[88px] items-center justify-center whitespace-nowrap rounded-full bg-emerald-600 px-4 text-xs font-extrabold text-white shadow-sm transition-colors hover:bg-emerald-700 disabled:opacity-60"
                         >
-                          {isBusy ? 'Acreditando...' : 'Reclamar recompensa'}
+                          {isBusy ? '...' : 'Reclamar'}
                         </button>
                       )
                     ) : !timerStarted ? (
@@ -939,26 +901,26 @@ export function EarnScreen({
                         type="button"
                         disabled={profile.bloqueado}
                         onClick={() => startTaskTimer(task.tarea_key, INTERNAL_TASK_VERIFY_SECONDS)}
-                        className="flex h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-rose-600 px-4 text-xs font-semibold text-white transition-colors hover:bg-rose-700 disabled:opacity-60"
+                        className="flex h-10 min-w-[78px] items-center justify-center whitespace-nowrap rounded-full bg-gradient-to-r from-[#FF5F6D] to-[#E11D48] px-4 font-mono text-xs font-extrabold tabular-nums text-white shadow-sm transition-transform hover:brightness-105 active:scale-95 disabled:opacity-60"
                       >
-                        Iniciar tarea ({INTERNAL_TASK_VERIFY_SECONDS}s)
+                        {rewardBadge}
                       </button>
                     ) : !timerFinished ? (
                       <button
                         type="button"
                         disabled
-                        className="flex h-11 w-full cursor-not-allowed items-center justify-center gap-1.5 rounded-xl bg-slate-100 px-4 font-mono text-xs font-semibold tabular-nums text-slate-500 dark:bg-slate-800 dark:text-slate-400"
+                        className="flex h-10 min-w-[66px] cursor-not-allowed items-center justify-center rounded-full bg-slate-100 px-3 font-mono text-xs font-bold tabular-nums text-slate-500 dark:bg-slate-800 dark:text-slate-400"
                       >
-                        Verificando {secondsLeft}s...
+                        {secondsLeft}s
                       </button>
                     ) : (
                       <button
                         type="button"
                         disabled={isBusy || profile.bloqueado}
                         onClick={() => void onCompleteTask(task.tarea_key, task.titulo)}
-                        className="flex h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-60"
+                        className="flex h-10 min-w-[88px] items-center justify-center whitespace-nowrap rounded-full bg-emerald-600 px-4 text-xs font-extrabold text-white shadow-sm transition-colors hover:bg-emerald-700 disabled:opacity-60"
                       >
-                        {isBusy ? 'Acreditando...' : 'Reclamar recompensa'}
+                        {isBusy ? '...' : 'Reclamar'}
                       </button>
                     )}
                   </div>
@@ -967,11 +929,16 @@ export function EarnScreen({
             })}
           </div>
         )}
+      </section>
 
-        {/* Muro de Ofertas y Juegos Integrado (TimeWall) */}
+      {/* Banner Nativo de Adsterra (estrictamente fuera del reproductor Shorts) */}
+      <AdsterraNativeBanner />
+
+      {/* Muro de Ofertas y Juegos Integrado (TimeWall) */}
+      <section className="space-y-4">
         <div
           id="muro-ofertas"
-          className="scroll-mt-24 overflow-hidden rounded-2xl border border-emerald-200 bg-white shadow-sm dark:border-emerald-900/60 dark:bg-[#131720]"
+          className="scroll-mt-24 overflow-hidden rounded-3xl border border-emerald-200 bg-white shadow-sm dark:border-emerald-900/60 dark:bg-[#131720]"
         >
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-emerald-200/80 bg-gradient-to-r from-emerald-50 to-teal-50 px-5 py-4 dark:border-emerald-900/50 dark:from-emerald-950/50 dark:to-teal-950/30">
             <div className="flex items-start gap-3">
@@ -993,7 +960,7 @@ export function EarnScreen({
               href={timewallUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-emerald-600 px-4 text-xs font-semibold text-white transition-colors hover:bg-emerald-700"
+              className="flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-emerald-600 px-4 text-xs font-bold text-white transition-colors hover:bg-emerald-700"
             >
               <Maximize2 className="h-3.5 w-3.5" />
               Abrir muro en pantalla completa
@@ -1011,7 +978,7 @@ export function EarnScreen({
         </div>
 
         {/* Otros muros de ofertas (BitLabs / AdGate Media) */}
-        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-[#131720]">
+        <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-[#131720]">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">
             <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
               <Layers className="h-4 w-4 text-slate-500" />
@@ -1084,7 +1051,7 @@ export function EarnScreen({
                 />
                 <button
                   type="submit"
-                  className="h-11 whitespace-nowrap rounded-xl bg-slate-900 px-5 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-white dark:text-slate-900"
+                  className="h-11 whitespace-nowrap rounded-full bg-slate-900 px-5 text-xs font-bold text-white hover:bg-slate-800 dark:bg-white dark:text-slate-900"
                 >
                   Cargar muro
                 </button>
@@ -1097,7 +1064,7 @@ export function EarnScreen({
       {/* 6. INVITA Y GANA */}
       <section
         id="invita-gana"
-        className="scroll-mt-24 rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#131720] sm:p-6"
+        className="scroll-mt-24 rounded-3xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#131720] sm:p-6"
       >
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
@@ -1114,7 +1081,7 @@ export function EarnScreen({
             </p>
           </div>
 
-          <div className="rounded-xl bg-slate-50 px-4 py-2.5 text-right dark:bg-slate-900">
+          <div className="rounded-2xl bg-slate-50 px-4 py-2.5 text-right dark:bg-slate-900">
             <p className="text-[11px] text-slate-500 dark:text-slate-400">Amigos invitados</p>
             <p className="font-mono text-2xl font-semibold tabular-nums text-slate-900 dark:text-white">
               {referralsCount}
@@ -1147,7 +1114,7 @@ export function EarnScreen({
                 type="button"
                 onClick={handleShareReferral}
                 aria-label="Compartir enlace"
-                className="flex h-11 items-center gap-1.5 whitespace-nowrap rounded-xl bg-rose-600 px-4 text-xs font-semibold text-white hover:bg-rose-700"
+                className="flex h-11 items-center gap-1.5 whitespace-nowrap rounded-full bg-gradient-to-r from-[#FF5F6D] to-[#E11D48] px-4 text-xs font-bold text-white hover:brightness-105"
               >
                 <Share2 className="h-4 w-4" />
                 Compartir
@@ -1182,7 +1149,7 @@ export function EarnScreen({
                 <button
                   type="submit"
                   disabled={!referralInput.trim() || busyKey === 'referido'}
-                  className="h-11 whitespace-nowrap rounded-xl bg-slate-900 px-5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-white dark:text-slate-900"
+                  className="h-11 whitespace-nowrap rounded-full bg-slate-900 px-5 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-white dark:text-slate-900"
                 >
                   {busyKey === 'referido' ? 'Aplicando...' : 'Canjear'}
                 </button>
@@ -1199,7 +1166,7 @@ export function EarnScreen({
       {/* Rewarded ad 15-second auto-credit modal */}
       {adModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
-          <div className="animate-slide-up w-full max-w-sm rounded-2xl bg-white p-6 text-center shadow-xl dark:bg-[#131720]">
+          <div className="animate-slide-up w-full max-w-sm rounded-3xl bg-white p-6 text-center shadow-xl dark:bg-[#131720]">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
                 {adMode === 'streak_x2' ? 'Duplicar Bono Diario x2' : 'Video recompensado'}
@@ -1214,7 +1181,7 @@ export function EarnScreen({
               </button>
             </div>
 
-            <div className="mt-4 flex h-48 flex-col items-center justify-center rounded-xl bg-slate-900 p-6 text-white">
+            <div className="mt-4 flex h-48 flex-col items-center justify-center rounded-2xl bg-slate-900 p-6 text-white">
               <p className="text-lg font-extrabold tracking-tight">
                 Vibe<span className="text-rose-500">Rush</span> Sponsor
               </p>

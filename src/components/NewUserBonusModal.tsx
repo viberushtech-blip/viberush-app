@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  ArrowRight,
   Check,
   Clock,
   ExternalLink,
   Gift,
+  Lock,
   Play,
   ShieldCheck,
   Users,
@@ -37,12 +39,12 @@ interface NewUserBonusModalProps {
   onClaimBonusWithdrawal: (emailPaypal: string) => Promise<boolean>;
 }
 
-function formatRemainingHms(deadlineMs: number, nowMs: number): string {
+function getRemainingParts(deadlineMs: number, nowMs: number) {
   const diffSec = Math.max(0, Math.floor((deadlineMs - nowMs) / 1000));
   const hrs = String(Math.floor(diffSec / 3600)).padStart(2, '0');
   const mins = String(Math.floor((diffSec % 3600) / 60)).padStart(2, '0');
   const secs = String(diffSec % 60).padStart(2, '0');
-  return `${hrs}:${mins}:${secs}`;
+  return { hrs, mins, secs, expired: diffSec === 0 };
 }
 
 export function NewUserBonusModal({
@@ -64,12 +66,14 @@ export function NewUserBonusModal({
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [paypalEmail, setPaypalEmail] = useState(profile.email ?? '');
   const [formError, setFormError] = useState<string | null>(null);
+  const [showEmailStep, setShowEmailStep] = useState(false);
 
-  // 15-second sponsored Monetag verification inside modal
+  // Mandatory 15-second Monetag verification timer inside modal
   const [adTimerActive, setAdTimerActive] = useState(false);
   const [adSecondsLeft, setAdSecondsLeft] = useState(AD_DURATION_SECONDS);
   const [adVerifying, setAdVerifying] = useState(false);
   const finishedRef = useRef(false);
+  const tasksSectionRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const id = window.setInterval(() => setNowMs(Date.now()), 1000);
@@ -111,8 +115,17 @@ export function NewUserBonusModal({
   const completedCount = (req1Done ? 1 : 0) + (req2Done ? 1 : 0) + (req3Done ? 1 : 0);
   const allComplete = completedCount === 3;
   const progressPct = Math.round((completedCount / 3) * 100);
-  const expired = nowMs >= deadlineMs && !alreadyClaimed;
-  const countdown = formatRemainingHms(deadlineMs, nowMs);
+  const { hrs, mins, secs, expired: timeExpired } = getRemainingParts(deadlineMs, nowMs);
+  const expired = timeExpired && !alreadyClaimed;
+
+  const handlePrimaryWithdrawClick = () => {
+    if (alreadyClaimed || expired) return;
+    if (!allComplete) {
+      tasksSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+    setShowEmailStep(true);
+  };
 
   const handleSubmitClaim = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -133,255 +146,80 @@ export function NewUserBonusModal({
       aria-modal="true"
       aria-labelledby="new-user-bonus-title"
     >
-      <div className="animate-slide-up max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-white shadow-2xl dark:bg-[#131720] sm:rounded-3xl">
-        {/* Vibrant Hero Banner */}
-        <div className="relative overflow-hidden bg-gradient-to-br from-[#FF2E63] via-[#E11D48] to-[#FF7A18] px-5 pb-6 pt-5 text-white sm:px-6">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <p className="text-xs font-semibold text-white/90">
-                Oferta exclusiva para nuevos usuarios
+      <div className="animate-slide-up max-h-[93vh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-[#F4F3FA] shadow-2xl dark:bg-[#0E111B] sm:rounded-3xl">
+        {/* 1. Vibrant Blue-Violet Header with Golden Piggy Bank */}
+        <div className="relative overflow-hidden bg-gradient-to-br from-[#2E1065] via-[#4F46E5] to-[#7C3AED] px-5 pb-6 pt-5 text-white sm:px-6">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -right-14 -top-14 h-48 w-48 rounded-full bg-fuchsia-400/25 blur-2xl"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -left-12 bottom-6 h-40 w-40 rounded-full bg-sky-400/20 blur-2xl"
+          />
+
+          <div className="relative flex items-start justify-between gap-3">
+            <div className="w-10 shrink-0" aria-hidden="true" />
+            <div className="min-w-0 text-center">
+              <p className="text-[11px] font-semibold tracking-wide text-indigo-100/90">
+                Recompensa de bienvenida
               </p>
               <h2
                 id="new-user-bonus-title"
-                className="mt-1 text-xl font-extrabold tracking-tight sm:text-2xl"
+                className="mt-0.5 text-xl font-extrabold tracking-tight sm:text-2xl"
               >
-                Bono Exclusivo de ${formatUsd(NEW_USER_BONUS_USD)} USD
+                Bono Exclusivo Nuevo Usuario
               </h2>
             </div>
             <button
               type="button"
               onClick={onClose}
               aria-label="Cerrar bono"
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/15 text-white transition-colors hover:bg-white/25"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/15 text-white transition-colors hover:bg-white/25"
             >
               <X className="h-5 w-5" />
             </button>
           </div>
 
-          <div className="mt-4 flex items-center gap-4">
-            <div className="shrink-0">
-              <PiggyBankSvg className="h-24 w-24 drop-shadow-md" />
+          {/* Central Golden Piggy Bank Illustration */}
+          <div className="relative mt-2 flex flex-col items-center">
+            <div className="animate-bonus-float">
+              <PiggyBankSvg className="h-36 w-52 drop-shadow-xl sm:h-40 sm:w-56" />
             </div>
 
-            <div className="min-w-0 flex-1 space-y-2">
-              <div>
-                <p className="text-xs text-white/85">Alcancía acumulable</p>
-                <p className="font-mono text-3xl font-extrabold tabular-nums">
-                  ${formatUsd(NEW_USER_BONUS_USD)}{' '}
-                  <span className="text-sm font-semibold text-white/85">USD</span>
-                </p>
-              </div>
-              <div className="inline-flex items-center gap-2 rounded-xl bg-black/25 px-3 py-1.5 font-mono text-xs font-semibold tabular-nums">
-                <Clock className="h-3.5 w-3.5 text-amber-300" />
-                {alreadyClaimed
-                  ? 'Bono solicitado'
-                  : expired
-                    ? 'Ventana de 24h finalizada'
-                    : `Expira en ${countdown}`}
-              </div>
-            </div>
+            {/* Wide Coral-Pink Main Withdraw Button */}
+            <button
+              type="button"
+              disabled={alreadyClaimed || expired || submitting || profile.bloqueado}
+              onClick={handlePrimaryWithdrawClick}
+              className="mt-2 flex min-h-[52px] w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#FF5F6D] via-[#FF2E63] to-[#E11D48] px-6 py-3.5 text-sm font-extrabold text-white shadow-lg shadow-rose-950/30 transition-transform hover:brightness-105 active:scale-[0.98] disabled:opacity-70"
+            >
+              <Gift className="h-4 w-4 shrink-0" />
+              {alreadyClaimed
+                ? 'Retiro de $1.00 USD solicitado'
+                : expired
+                  ? 'Plazo de 24 horas expirado'
+                  : `Retirar $${formatUsd(NEW_USER_BONUS_USD)} USD a PayPal`}
+            </button>
+
+            {!allComplete && !alreadyClaimed && !expired && (
+              <p className="mt-2 text-center text-[11px] font-medium text-indigo-100/90">
+                Completa las {3 - completedCount} tareas de abajo para desbloquear el retiro.
+              </p>
+            )}
           </div>
 
-          {/* 3-step master bar */}
-          <div className="mt-4">
-            <div className="flex items-center justify-between text-xs font-semibold">
-              <span>Progreso de desbloqueo</span>
-              <span className="font-mono tabular-nums">
-                {completedCount}/3 requisitos ({progressPct}%)
-              </span>
-            </div>
-            <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-black/25">
-              <div
-                className="h-full rounded-full bg-amber-300 transition-all duration-300"
-                style={{ width: `${progressPct}%` }}
-              />
-            </div>
-          </div>
-        </div>
-
-        {/* Body */}
-        <div className="space-y-4 p-5 sm:p-6">
-          <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-            Completa los 3 requisitos obligatorios para desbloquear el retiro directo de{' '}
-            <strong className="font-mono text-slate-900 dark:text-white">$1.00 USD</strong> a tu
-            cuenta de PayPal.
-          </p>
-
-          {/* Requirement 1: 10 Shorts */}
-          <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-900/60">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex min-w-0 items-start gap-3">
-                <span
-                  className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-xs font-bold ${
-                    req1Done
-                      ? 'bg-emerald-600 text-white'
-                      : 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
-                  }`}
-                >
-                  {req1Done ? <Check className="h-4 w-4" /> : '1'}
-                </span>
-                <div className="min-w-0">
-                  <p className="text-sm font-bold text-slate-900 dark:text-white">
-                    Ver al menos 10 videos Shorts hoy
-                  </p>
-                  <p className="mt-0.5 font-mono text-xs tabular-nums text-slate-500 dark:text-slate-400">
-                    {Math.min(shortsCountToday, NEW_USER_BONUS_SHORTS_TARGET)}/
-                    {NEW_USER_BONUS_SHORTS_TARGET} completados
-                  </p>
-                </div>
-              </div>
-
-              {!req1Done && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClose();
-                    onGoShorts();
-                  }}
-                  className="flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-rose-600 px-3.5 text-xs font-semibold text-white transition-colors hover:bg-rose-700"
-                >
-                  <Play className="h-3.5 w-3.5" />
-                  Ir a Shorts
-                </button>
-              )}
-            </div>
-            <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
-              <div
-                className={`h-full rounded-full transition-all duration-300 ${
-                  req1Done ? 'bg-emerald-500' : 'bg-rose-500'
-                }`}
-                style={{
-                  width: `${Math.min(100, (shortsCountToday / NEW_USER_BONUS_SHORTS_TARGET) * 100)}%`,
-                }}
-              />
-            </div>
-          </div>
-
-          {/* Requirement 2: 3 Sponsored Monetag Ads */}
-          <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-900/60">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex min-w-0 items-start gap-3">
-                <span
-                  className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-xs font-bold ${
-                    req2Done
-                      ? 'bg-emerald-600 text-white'
-                      : 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
-                  }`}
-                >
-                  {req2Done ? <Check className="h-4 w-4" /> : '2'}
-                </span>
-                <div className="min-w-0">
-                  <p className="text-sm font-bold text-slate-900 dark:text-white">
-                    Ver 3 anuncios patrocinados
-                  </p>
-                  <p className="mt-0.5 font-mono text-xs tabular-nums text-slate-500 dark:text-slate-400">
-                    {Math.min(bonusAdsWatched, NEW_USER_BONUS_ADS_TARGET)}/
-                    {NEW_USER_BONUS_ADS_TARGET} verificados (Monetag · {AD_DURATION_SECONDS}s c/u)
-                  </p>
-                </div>
-              </div>
-
-              {!req2Done &&
-                (adTimerActive ? (
-                  <span className="flex h-10 shrink-0 items-center rounded-xl bg-slate-900 px-3.5 font-mono text-xs font-bold tabular-nums text-amber-300 dark:bg-slate-800">
-                    {adVerifying ? 'Validando...' : `${adSecondsLeft}s`}
-                  </span>
-                ) : (
-                  <a
-                    href={SPONSORED_DIRECT_URL}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={startSponsoredAd}
-                    className="flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 px-3.5 text-xs font-extrabold text-slate-950 transition-transform hover:brightness-110 active:scale-[0.98]"
-                  >
-                    <ExternalLink className="h-3.5 w-3.5" />
-                    Ver anuncio
-                  </a>
-                ))}
-            </div>
-            <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
-              <div
-                className={`h-full rounded-full transition-all duration-300 ${
-                  req2Done ? 'bg-emerald-500' : 'bg-amber-500'
-                }`}
-                style={{
-                  width: `${Math.min(100, (bonusAdsWatched / NEW_USER_BONUS_ADS_TARGET) * 100)}%`,
-                }}
-              />
-            </div>
-          </div>
-
-          {/* Requirement 3: Offerwall task OR 1 invite */}
-          <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-900/60">
-            <div className="flex items-start gap-3">
-              <span
-                className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-xs font-bold ${
-                  req3Done
-                    ? 'bg-emerald-600 text-white'
-                    : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
-                }`}
-              >
-                {req3Done ? <Check className="h-4 w-4" /> : '3'}
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-bold text-slate-900 dark:text-white">
-                  Completar 1 tarea del Muro de Ofertas o invitar 1 amigo
-                </p>
-                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                  {req3Done
-                    ? 'Requisito verificado correctamente.'
-                    : `Amigos invitados: ${referralsCount}/1 · Oferta/tarea: 0/1`}
-                </p>
-                {!req3Done && (
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onClose();
-                        onGoOfferwall();
-                      }}
-                      className="flex h-10 items-center gap-1.5 whitespace-nowrap rounded-xl bg-emerald-600 px-3.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-700"
-                    >
-                      <Gift className="h-3.5 w-3.5" />
-                      Muro de Ofertas
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onClose();
-                        onGoInvite();
-                      }}
-                      className="flex h-10 items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-800 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-                    >
-                      <Users className="h-3.5 w-3.5" />
-                      Invitar 1 amigo
-                    </button>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* Claim section */}
-          {alreadyClaimed ? (
-            <div className="flex items-center gap-2.5 rounded-2xl bg-emerald-50 p-4 text-xs font-semibold text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
-              <ShieldCheck className="h-5 w-5 shrink-0" />
-              Ya enviaste tu solicitud del Bono Exclusivo de $1.00 USD. Revisa su estado en la
-              pestaña Retirar.
-            </div>
-          ) : allComplete && !expired ? (
+          {/* PayPal Email confirmation panel (shown once unlocked & user clicks Retirar) */}
+          {allComplete && showEmailStep && !alreadyClaimed && !expired && (
             <form
               onSubmit={handleSubmitClaim}
-              className="space-y-3 rounded-2xl border border-emerald-200 bg-emerald-50/80 p-4 dark:border-emerald-900/60 dark:bg-emerald-950/30"
+              className="relative mt-4 space-y-3 rounded-2xl bg-white/15 p-4 backdrop-blur-md"
             >
-              <p className="text-sm font-extrabold text-emerald-900 dark:text-emerald-200">
-                ¡Alcancía de $1.00 USD desbloqueada!
-              </p>
               <label
                 htmlFor="bonus-paypal-email"
-                className="block text-xs font-semibold text-emerald-800 dark:text-emerald-300"
+                className="block text-xs font-bold text-white"
               >
-                Correo electrónico de PayPal para recibir $1.00 USD
+                Tu correo electrónico de PayPal para recibir $1.00 USD
               </label>
               <input
                 id="bonus-paypal-email"
@@ -390,30 +228,256 @@ export function NewUserBonusModal({
                 value={paypalEmail}
                 onChange={(e) => setPaypalEmail(e.target.value)}
                 placeholder="tucuenta@paypal.com"
-                className="h-11 w-full rounded-xl border border-emerald-300 bg-white px-3.5 text-sm text-slate-900 outline-none focus:border-emerald-600 dark:border-emerald-800 dark:bg-slate-950 dark:text-white"
+                className="h-11 w-full rounded-xl border border-white/25 bg-white px-3.5 text-sm text-slate-900 outline-none focus:border-amber-300"
               />
               {formError && (
-                <p className="text-xs font-semibold text-red-600 dark:text-red-400">{formError}</p>
+                <p className="text-xs font-semibold text-amber-200">{formError}</p>
               )}
               <button
                 type="submit"
                 disabled={submitting || profile.bloqueado}
-                className="flex h-12 w-full items-center justify-center rounded-xl bg-emerald-600 px-4 text-sm font-extrabold text-white transition-colors hover:bg-emerald-700 disabled:opacity-60"
+                className="flex h-11 w-full items-center justify-center rounded-full bg-emerald-500 px-5 text-sm font-extrabold text-white transition-colors hover:bg-emerald-600 disabled:opacity-60"
               >
-                {submitting ? 'Enviando solicitud...' : 'Retirar $1.00 USD a PayPal'}
+                {submitting ? 'Enviando solicitud...' : 'Confirmar envío a PayPal'}
               </button>
             </form>
-          ) : (
-            <button
-              type="button"
-              disabled
-              className="flex h-12 w-full cursor-not-allowed items-center justify-center rounded-xl bg-slate-200 px-4 text-xs font-bold text-slate-500 dark:bg-slate-800 dark:text-slate-400"
-            >
-              {expired
-                ? 'Plazo de 24 horas expirado'
-                : `Completa los ${3 - completedCount} requisitos restantes para retirar $1.00 USD`}
-            </button>
           )}
+        </div>
+
+        {/* Body */}
+        <div className="space-y-4 p-5 sm:p-6">
+          {/* 2. Row of 3 Phase Cards Connected with Arrows */}
+          <div className="grid grid-cols-[1fr_auto_1fr_auto_1fr] items-center gap-1.5 sm:gap-2">
+            {/* Phase 1: Active Pink Gradient */}
+            <div className="flex flex-col items-center justify-center rounded-2xl bg-gradient-to-br from-[#FF5F6D] via-[#FF2E63] to-[#E11D48] px-2 py-3 text-center text-white shadow-md">
+              <span className="font-mono text-2xl font-extrabold leading-none tabular-nums">
+                $1
+              </span>
+              <span className="mt-1.5 whitespace-nowrap text-[10px] font-bold text-rose-50 sm:text-[11px]">
+                {alreadyClaimed
+                  ? 'Solicitado'
+                  : allComplete
+                    ? 'Desbloqueado'
+                    : 'En progreso'}
+              </span>
+            </div>
+
+            <ArrowRight className="h-4 w-4 shrink-0 text-slate-400 dark:text-slate-500" aria-hidden="true" />
+
+            {/* Phase 2: Locked */}
+            <div className="relative flex flex-col items-center justify-center rounded-2xl border border-slate-200 bg-white px-2 py-3 text-center dark:border-slate-800 dark:bg-[#161B2B]">
+              <Lock className="absolute right-2 top-2 h-3 w-3 text-slate-400" aria-hidden="true" />
+              <span className="font-mono text-2xl font-extrabold leading-none tabular-nums text-slate-400 dark:text-slate-500">
+                $3
+              </span>
+              <span className="mt-1.5 whitespace-nowrap text-[10px] font-semibold text-slate-500 dark:text-slate-400 sm:text-[11px]">
+                Fase 2
+              </span>
+            </div>
+
+            <ArrowRight className="h-4 w-4 shrink-0 text-slate-400 dark:text-slate-500" aria-hidden="true" />
+
+            {/* Phase 3: Locked */}
+            <div className="relative flex flex-col items-center justify-center rounded-2xl border border-slate-200 bg-white px-2 py-3 text-center dark:border-slate-800 dark:bg-[#161B2B]">
+              <Lock className="absolute right-2 top-2 h-3 w-3 text-slate-400" aria-hidden="true" />
+              <span className="font-mono text-2xl font-extrabold leading-none tabular-nums text-slate-400 dark:text-slate-500">
+                $5
+              </span>
+              <span className="mt-1.5 whitespace-nowrap text-[10px] font-semibold text-slate-500 dark:text-slate-400 sm:text-[11px]">
+                Fase 3
+              </span>
+            </div>
+          </div>
+
+          {/* 3. Live Countdown Clock */}
+          <div className="flex items-center justify-center gap-2 rounded-2xl bg-indigo-50 px-4 py-2.5 text-indigo-950 dark:bg-indigo-950/40 dark:text-indigo-100">
+            <Clock className="h-4 w-4 shrink-0 text-rose-500" />
+            <span className="text-xs font-bold">
+              {alreadyClaimed ? 'Estado:' : 'Tiempo límite:'}
+            </span>
+            {alreadyClaimed ? (
+              <span className="font-mono text-xs font-extrabold text-emerald-600 dark:text-emerald-400">
+                En revisión
+              </span>
+            ) : (
+              <span className="font-mono text-sm font-extrabold tracking-wider tabular-nums text-rose-600 dark:text-rose-400">
+                {hrs} : {mins} : {secs}
+              </span>
+            )}
+          </div>
+
+          {/* 4. Clean Lower Card: Total % Progress + 3 Unlock Tasks */}
+          <div
+            ref={tasksSectionRef}
+            className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-[#161B2B] sm:p-5"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-sm font-extrabold text-slate-900 dark:text-white">
+                Tareas de desbloqueo
+              </p>
+              <span className="font-mono text-sm font-extrabold tabular-nums text-[#E11D48] dark:text-rose-400">
+                {progressPct}%
+              </span>
+            </div>
+
+            <div className="mt-2.5 h-2.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-[#FF5F6D] via-[#FF2E63] to-[#F59E0B] transition-all duration-300"
+                style={{ width: `${progressPct}%` }}
+              />
+            </div>
+
+            <div className="mt-4 divide-y divide-slate-100 dark:divide-slate-800">
+              {/* Task 1: 10 Shorts */}
+              <div className="flex items-center justify-between gap-3 py-3.5 first:pt-1">
+                <div className="flex min-w-0 items-center gap-3">
+                  <span
+                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${
+                      req1Done
+                        ? 'bg-emerald-100 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400'
+                        : 'bg-rose-50 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400'
+                    }`}
+                  >
+                    {req1Done ? <Check className="h-5 w-5" /> : <Play className="h-4 w-4 fill-current" />}
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-slate-900 dark:text-white sm:text-sm">
+                      Ver 10 videos Shorts hoy
+                    </p>
+                    <p className="font-mono text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
+                      {Math.min(shortsCountToday, NEW_USER_BONUS_SHORTS_TARGET)}/
+                      {NEW_USER_BONUS_SHORTS_TARGET} completados
+                    </p>
+                  </div>
+                </div>
+
+                {req1Done ? (
+                  <span className="flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-emerald-50 px-3.5 text-xs font-bold text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
+                    <Check className="h-3.5 w-3.5" />
+                    Verificado
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onGoShorts();
+                    }}
+                    className="h-9 shrink-0 whitespace-nowrap rounded-full bg-gradient-to-r from-[#FF5F6D] to-[#E11D48] px-4 text-xs font-extrabold text-white shadow-sm transition-transform hover:brightness-105 active:scale-[0.97]"
+                  >
+                    Completar
+                  </button>
+                )}
+              </div>
+
+              {/* Task 2: 3 Sponsored Monetag Ads */}
+              <div className="flex items-center justify-between gap-3 py-3.5">
+                <div className="flex min-w-0 items-center gap-3">
+                  <span
+                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${
+                      req2Done
+                        ? 'bg-emerald-100 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400'
+                        : 'bg-amber-50 text-amber-600 dark:bg-amber-950/50 dark:text-amber-400'
+                    }`}
+                  >
+                    {req2Done ? <Check className="h-5 w-5" /> : <ExternalLink className="h-4 w-4" />}
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-slate-900 dark:text-white sm:text-sm">
+                      Ver 3 anuncios patrocinados
+                    </p>
+                    <p className="font-mono text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
+                      {Math.min(bonusAdsWatched, NEW_USER_BONUS_ADS_TARGET)}/
+                      {NEW_USER_BONUS_ADS_TARGET} verificados ({AD_DURATION_SECONDS}s c/u)
+                    </p>
+                  </div>
+                </div>
+
+                {req2Done ? (
+                  <span className="flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-emerald-50 px-3.5 text-xs font-bold text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
+                    <Check className="h-3.5 w-3.5" />
+                    Verificado
+                  </span>
+                ) : adTimerActive ? (
+                  <span className="flex h-9 shrink-0 items-center rounded-full bg-slate-900 px-3.5 font-mono text-xs font-bold tabular-nums text-amber-300 dark:bg-slate-800">
+                    {adVerifying ? 'Validando...' : `${adSecondsLeft}s`}
+                  </span>
+                ) : (
+                  <a
+                    href={SPONSORED_DIRECT_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={startSponsoredAd}
+                    className="flex h-9 shrink-0 items-center whitespace-nowrap rounded-full bg-gradient-to-r from-[#FF5F6D] to-[#E11D48] px-4 text-xs font-extrabold text-white shadow-sm transition-transform hover:brightness-105 active:scale-[0.97]"
+                  >
+                    Completar
+                  </a>
+                )}
+              </div>
+
+              {/* Task 3: Offerwall task OR 1 friend invite */}
+              <div className="flex items-center justify-between gap-3 py-3.5 last:pb-1">
+                <div className="flex min-w-0 items-center gap-3">
+                  <span
+                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${
+                      req3Done
+                        ? 'bg-emerald-100 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400'
+                        : 'bg-indigo-50 text-indigo-600 dark:bg-indigo-950/50 dark:text-indigo-400'
+                    }`}
+                  >
+                    {req3Done ? <Check className="h-5 w-5" /> : <Users className="h-4 w-4" />}
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-slate-900 dark:text-white sm:text-sm">
+                      1 oferta del muro o 1 amigo
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      {req3Done
+                        ? 'Requisito verificado'
+                        : `Invitados: ${referralsCount}/1`}
+                    </p>
+                  </div>
+                </div>
+
+                {req3Done ? (
+                  <span className="flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-emerald-50 px-3.5 text-xs font-bold text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
+                    <Check className="h-3.5 w-3.5" />
+                    Verificado
+                  </span>
+                ) : (
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onGoInvite();
+                      }}
+                      className="h-9 whitespace-nowrap rounded-full border border-slate-200 px-3 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                    >
+                      Invitar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onGoOfferwall();
+                      }}
+                      className="h-9 whitespace-nowrap rounded-full bg-gradient-to-r from-[#FF5F6D] to-[#E11D48] px-4 text-xs font-extrabold text-white shadow-sm transition-transform hover:brightness-105 active:scale-[0.97]"
+                    >
+                      Completar
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {alreadyClaimed && (
+              <div className="mt-4 flex items-center gap-2.5 rounded-2xl bg-emerald-50 p-3.5 text-xs font-semibold text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
+                <ShieldCheck className="h-4 w-4 shrink-0" />
+                Tu retiro especial de $1.00 USD está en revisión en la pestaña Retirar.
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </div>
