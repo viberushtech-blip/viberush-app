@@ -6,6 +6,7 @@ import {
   ExternalLink,
   Flame,
   Layers,
+  Maximize2,
   Play,
   RefreshCw,
   Share2,
@@ -19,6 +20,7 @@ import {
   AD_DURATION_SECONDS,
   AD_REWARD_POINTS,
   AppConfig,
+  DEFAULT_TIMEWALL_OID,
   Perfil,
   REFERRAL_REWARD_POINTS,
   SPONSORED_DIRECT_URL,
@@ -141,6 +143,18 @@ export function EarnScreen({
         .sort((a, b) => a.orden - b.orden || a.recompensa_puntos - b.recompensa_puntos),
     [tasks]
   );
+
+  const timewallOid = useMemo(() => {
+    const raw = (config.timewall_oid ?? '').trim();
+    return /^[a-zA-Z0-9_-]{6,64}$/.test(raw) ? raw : DEFAULT_TIMEWALL_OID;
+  }, [config.timewall_oid]);
+
+  const timewallUrl = useMemo(() => {
+    const url = new URL('https://timewall.io/users/login');
+    url.searchParams.set('oid', timewallOid);
+    url.searchParams.set('uid', profile.id);
+    return url.toString();
+  }, [timewallOid, profile.id]);
 
   const offerwallSrc = useMemo(() => {
     const validBase = safeHttpsUrl(activeOfferwallUrl);
@@ -707,35 +721,53 @@ export function EarnScreen({
           </div>
         )}
 
-        {/* Integrated Offerwall iframe space (BitLabs / AdGate Media) */}
-        <div className="overflow-hidden rounded-2xl border border-emerald-200 bg-white dark:border-emerald-900/60 dark:bg-[#131720]">
-          {/* High-payout highlight banner */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-emerald-200/80 bg-gradient-to-r from-emerald-50 to-teal-50 px-5 py-3.5 dark:border-emerald-900/50 dark:from-emerald-950/50 dark:to-teal-950/30">
+        {/* Muro de Ofertas y Juegos Integrado (TimeWall) */}
+        <div className="overflow-hidden rounded-2xl border border-emerald-200 bg-white shadow-sm dark:border-emerald-900/60 dark:bg-[#131720]">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-emerald-200/80 bg-gradient-to-r from-emerald-50 to-teal-50 px-5 py-4 dark:border-emerald-900/50 dark:from-emerald-950/50 dark:to-teal-950/30">
             <div className="flex items-start gap-3">
-              <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-sm">
-                <TrendingUp className="h-4 w-4" />
+              <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-sm">
+                <TrendingUp className="h-5 w-5" />
               </span>
               <div>
-                <p className="text-sm font-extrabold text-emerald-900 dark:text-emerald-200">
-                  Ofertas y encuestas de{' '}
-                  <span className="font-mono">+1,000 a +25,000 pts</span>
-                </p>
-                <p className="text-xs text-emerald-800/80 dark:text-emerald-300/80">
-                  La forma más rápida de alcanzar tu retiro de PayPal ($
+                <h3 className="text-base font-extrabold text-emerald-950 dark:text-emerald-100">
+                  🎮 Juega y Gana Puntos (Muro de Ofertas)
+                </h3>
+                <p className="mt-0.5 text-xs text-emerald-800/85 dark:text-emerald-300/85">
+                  Completa juegos, ofertas y encuestas de{' '}
+                  <span className="font-mono font-bold">+1,000 a +25,000 pts</span> ($
                   {formatUsd(pointsToUsd(1000, config.puntos_por_usd))} – $
-                  {formatUsd(pointsToUsd(25000, config.puntos_por_usd))} USD por oferta).
+                  {formatUsd(pointsToUsd(25000, config.puntos_por_usd))} USD) con TimeWall.
                 </p>
               </div>
             </div>
-            <span className="shrink-0 rounded-full bg-emerald-600 px-3 py-1 font-mono text-xs font-bold tabular-nums text-white">
-              Mayor Pago
-            </span>
+
+            <a
+              href={timewallUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-emerald-600 px-4 text-xs font-semibold text-white transition-colors hover:bg-emerald-700"
+            >
+              <Maximize2 className="h-3.5 w-3.5" />
+              Abrir muro en pantalla completa
+            </a>
           </div>
 
+          <iframe
+            src={timewallUrl}
+            title="TimeWall — Muro de Ofertas y Juegos"
+            className="h-[620px] w-full border-0 bg-white sm:h-[700px]"
+            sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"
+            referrerPolicy="no-referrer-when-downgrade"
+            loading="lazy"
+          />
+        </div>
+
+        {/* Integrated Secondary Offerwall iframe space (BitLabs / AdGate Media) */}
+        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-[#131720]">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">
             <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
               <Layers className="h-4 w-4 text-slate-500" />
-              Muros de Ofertas y Encuestas (BitLabs / AdGate Media)
+              Otros muros de ofertas (BitLabs / AdGate Media)
             </h3>
 
             <div className="flex items-center gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-900">

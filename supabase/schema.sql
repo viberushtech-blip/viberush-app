@@ -21,6 +21,9 @@ alter table public.configuracion
 alter table public.configuracion
   add column if not exists youtube_api_key text;
 
+alter table public.configuracion
+  add column if not exists timewall_oid text;
+
 insert into public.configuracion (id, minimo_retiro_usd, puntos_por_usd, limite_anuncios_diario)
 values (1, 5.00, 1000, 10)
 on conflict (id) do nothing;

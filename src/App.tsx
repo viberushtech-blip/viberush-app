@@ -162,6 +162,10 @@ export default function App() {
             typeof data.youtube_api_key === 'string' && data.youtube_api_key.trim()
               ? data.youtube_api_key.trim()
               : null,
+          timewall_oid:
+            typeof data.timewall_oid === 'string' && data.timewall_oid.trim()
+              ? data.timewall_oid.trim()
+              : null,
         });
       }
     } catch {

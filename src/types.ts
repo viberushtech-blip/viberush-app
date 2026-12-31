@@ -23,6 +23,7 @@ export interface AppConfig {
   puntos_por_usd: number;
   limite_anuncios_diario: number;
   youtube_api_key?: string | null;
+  timewall_oid?: string | null;
 }
 
 export type ShortCategoryId =
@@ -146,12 +147,15 @@ export const SHORT_CATEGORIES: ShortCategoryDef[] = [
   { id: 'gaming', label: 'Gaming', query: '#shorts gaming clips' },
 ];
 
+export const DEFAULT_TIMEWALL_OID = 'ad0818ba7fba9b13';
+
 export const DEFAULT_CONFIG: AppConfig = {
   id: 1,
   minimo_retiro_usd: 5,
   puntos_por_usd: 1000,
   limite_anuncios_diario: 10,
   youtube_api_key: null,
+  timewall_oid: null,
 };
 
 export const SUPPORT_EMAIL = 'soporte.viberush@gmail.com';

@@ -20,6 +20,7 @@ import { AdminTasksTab } from './AdminTasksTab';
 import { supabase } from '../lib/supabase';
 import {
   AppConfig,
+  DEFAULT_TIMEWALL_OID,
   Perfil,
   Retiro,
   RetiroEstado,
@@ -70,12 +71,16 @@ export function AdminPanel({
   const [minUsdInput, setMinUsdInput] = useState(String(config.minimo_retiro_usd));
   const [rateInput, setRateInput] = useState(String(config.puntos_por_usd));
   const [adLimitInput, setAdLimitInput] = useState(String(config.limite_anuncios_diario));
+  const [timewallOidInput, setTimewallOidInput] = useState(
+    config.timewall_oid ?? DEFAULT_TIMEWALL_OID
+  );
   const [savingConfig, setSavingConfig] = useState(false);
 
   useEffect(() => {
     setMinUsdInput(String(config.minimo_retiro_usd));
     setRateInput(String(config.puntos_por_usd));
     setAdLimitInput(String(config.limite_anuncios_diario));
+    setTimewallOidInput(config.timewall_oid ?? DEFAULT_TIMEWALL_OID);
   }, [config]);
 
   const loadAll = useCallback(async () => {
@@ -211,6 +216,7 @@ export function AdminPanel({
     const minUsd = Number(minUsdInput);
     const rate = Math.floor(Number(rateInput));
     const adLimit = Math.floor(Number(adLimitInput));
+    const cleanOid = timewallOidInput.trim();
     if (!Number.isFinite(minUsd) || minUsd < 0.5) {
       onToast('El mínimo de retiro debe ser al menos $0.50 USD');
       return;
@@ -223,6 +229,10 @@ export function AdminPanel({
       onToast('El límite diario de anuncios debe ser al menos 1');
       return;
     }
+    if (cleanOid && !/^[a-zA-Z0-9_-]{6,64}$/.test(cleanOid)) {
+      onToast('El TimeWall Placement ID solo puede contener letras, números, guiones o guión bajo');
+      return;
+    }
     setSavingConfig(true);
     try {
       const { data, error } = await supabase
@@ -231,13 +241,17 @@ export function AdminPanel({
           minimo_retiro_usd: Math.round(minUsd * 100) / 100,
           puntos_por_usd: rate,
           limite_anuncios_diario: adLimit,
+          timewall_oid: cleanOid || null,
           updated_at: new Date().toISOString(),
         })
         .eq('id', 1)
         .select('*')
         .single();
       if (error || !data) {
-        onToast(error?.message ?? 'No se pudo guardar la configuración');
+        onToast(
+          error?.message ??
+            'No se pudo guardar la configuración. Ejecuta supabase/schema.sql para agregar la columna timewall_oid.'
+        );
         return;
       }
       onConfigUpdated({
@@ -246,6 +260,7 @@ export function AdminPanel({
         puntos_por_usd: Number(data.puntos_por_usd),
         limite_anuncios_diario: Number(data.limite_anuncios_diario ?? adLimit),
         youtube_api_key: data.youtube_api_key ?? config.youtube_api_key ?? null,
+        timewall_oid: data.timewall_oid ?? null,
       });
       onToast('Configuración guardada');
     } finally {
@@ -675,6 +690,28 @@ export function AdminPanel({
                 onChange={(e) => setAdLimitInput(e.target.value)}
                 className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 font-mono text-sm tabular-nums text-slate-900 outline-none focus:border-rose-500 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
               />
+            </div>
+
+            <div>
+              <label
+                htmlFor="cfg-timewall-oid"
+                className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
+              >
+                TimeWall Placement ID
+              </label>
+              <input
+                id="cfg-timewall-oid"
+                type="text"
+                value={timewallOidInput}
+                onChange={(e) => setTimewallOidInput(e.target.value)}
+                placeholder={DEFAULT_TIMEWALL_OID}
+                autoComplete="off"
+                className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 font-mono text-sm text-slate-900 outline-none focus:border-rose-500 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+              />
+              <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+                Por defecto: <code className="font-mono">{DEFAULT_TIMEWALL_OID}</code>. Se usa en
+                el muro integrado de la pestaña Ganar.
+              </p>
             </div>
 
             <button
