@@ -55,14 +55,23 @@ function translateAuthError(message: string): string {
 }
 
 export function AuthScreen({ darkMode, onToggleTheme, onAuthSuccess }: AuthScreenProps) {
+  const initialRef = (() => {
+    try {
+      const code = new URLSearchParams(window.location.search).get('ref');
+      return code ? code.trim().toUpperCase().slice(0, 24) : '';
+    } catch {
+      return '';
+    }
+  })();
+
   const [method, setMethod] = useState<AuthMethod>('email');
-  const [mode, setMode] = useState<AuthMode>('login');
+  const [mode, setMode] = useState<AuthMode>(initialRef ? 'register' : 'login');
 
   const [nombre, setNombre] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [referralCode, setReferralCode] = useState('');
+  const [referralCode, setReferralCode] = useState(initialRef);
 
   const [countryCode, setCountryCode] = useState('+52');
   const [phoneDigits, setPhoneDigits] = useState('');

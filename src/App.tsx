@@ -22,10 +22,12 @@ import { supabase } from './lib/supabase';
 import {
   AppConfig,
   DEFAULT_CONFIG,
+  DEFAULT_FALLBACK_TASKS,
   HistorialPunto,
   Perfil,
   Retiro,
   Tab,
+  Tarea,
   TicketCategoria,
   TicketSoporte,
   formatPoints,
@@ -71,8 +73,10 @@ export default function App() {
   const [history, setHistory] = useState<HistorialPunto[]>([]);
   const [withdrawals, setWithdrawals] = useState<Retiro[]>([]);
   const [tickets, setTickets] = useState<TicketSoporte[]>([]);
+  const [tasks, setTasks] = useState<Tarea[]>(DEFAULT_FALLBACK_TASKS);
   const [completedTaskKeys, setCompletedTaskKeys] = useState<string[]>([]);
   const [adsWatchedToday, setAdsWatchedToday] = useState(0);
+  const [referralsCount, setReferralsCount] = useState(0);
 
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [submittingWithdraw, setSubmittingWithdraw] = useState(false);
@@ -119,8 +123,10 @@ export default function App() {
         setHistory([]);
         setWithdrawals([]);
         setTickets([]);
+        setTasks(DEFAULT_FALLBACK_TASKS);
         setCompletedTaskKeys([]);
         setAdsWatchedToday(0);
+        setReferralsCount(0);
         setProfileError(null);
         setTab('inicio');
       }
@@ -137,7 +143,7 @@ export default function App() {
     try {
       const { data, error } = await supabase
         .from('configuracion')
-        .select('id, minimo_retiro_usd, puntos_por_usd')
+        .select('id, minimo_retiro_usd, puntos_por_usd, limite_anuncios_diario')
         .eq('id', 1)
         .maybeSingle();
       if (!error && data) {
@@ -145,6 +151,8 @@ export default function App() {
           id: 1,
           minimo_retiro_usd: Number(data.minimo_retiro_usd) || DEFAULT_CONFIG.minimo_retiro_usd,
           puntos_por_usd: Number(data.puntos_por_usd) || DEFAULT_CONFIG.puntos_por_usd,
+          limite_anuncios_diario:
+            Number(data.limite_anuncios_diario) || DEFAULT_CONFIG.limite_anuncios_diario,
         });
       }
     } catch {
@@ -161,7 +169,7 @@ export default function App() {
     try {
       await loadConfig();
 
-      const [pRes, hRes, wRes, tRes, tasksRes] = await Promise.all([
+      const [pRes, hRes, wRes, tRes, tasksRes, catalogRes, refRes] = await Promise.all([
         supabase.from('perfiles').select('*').eq('id', userId).maybeSingle(),
         supabase
           .from('historial_puntos')
@@ -184,6 +192,12 @@ export default function App() {
           .select('tarea_key, fecha')
           .eq('user_id', userId)
           .eq('fecha', today),
+        supabase
+          .from('tareas')
+          .select('*')
+          .eq('activa', true)
+          .order('orden', { ascending: true }),
+        supabase.rpc('contar_referidos'),
       ]);
 
       if (pRes.error) {
@@ -222,6 +236,16 @@ export default function App() {
       if (!tasksRes.error && Array.isArray(tasksRes.data)) {
         setCompletedTaskKeys(tasksRes.data.map((r) => String(r.tarea_key)));
       }
+
+      if (!catalogRes.error && Array.isArray(catalogRes.data)) {
+        setTasks(catalogRes.data as Tarea[]);
+      } else {
+        setTasks(DEFAULT_FALLBACK_TASKS);
+      }
+
+      if (!refRes.error && typeof refRes.data === 'number') {
+        setReferralsCount(refRes.data);
+      }
     } catch {
       setProfileError('Error de conexión con Supabase. Revisa tu conexión e inténtalo de nuevo.');
     }
@@ -231,6 +255,49 @@ export default function App() {
     if (!session?.user.id) return;
     void loadUserWorkspace(session.user.id);
   }, [session?.user.id, loadUserWorkspace]);
+
+  // Suscripción en tiempo real a cambios en perfil, configuración, tareas y tickets
+  useEffect(() => {
+    const userId = session?.user.id;
+    const client = supabase;
+    if (!client || !userId) return;
+
+    const channel = client
+      .channel(`viberush-realtime-${userId}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'perfiles', filter: `id=eq.${userId}` },
+        () => {
+          void loadUserWorkspace(userId);
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'configuracion' },
+        () => {
+          void loadConfig();
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'tareas' },
+        () => {
+          void loadUserWorkspace(userId);
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'tickets_soporte', filter: `user_id=eq.${userId}` },
+        () => {
+          void loadUserWorkspace(userId);
+        }
+      )
+      .subscribe();
+
+    return () => {
+      void client.removeChannel(channel);
+    };
+  }, [session?.user.id, loadConfig, loadUserWorkspace]);
 
   // Redeem referral code captured on registration once profile is ready
   useEffect(() => {
@@ -577,8 +644,10 @@ export default function App() {
             <EarnScreen
               profile={profile}
               config={config}
+              tasks={tasks}
               completedTaskKeys={completedTaskKeys}
               adsWatchedToday={adsWatchedToday}
+              referralsCount={referralsCount}
               busyKey={busyKey}
               onClaimStreak={handleClaimStreak}
               onCompleteAd={handleCompleteAd}

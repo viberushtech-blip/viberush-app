@@ -21,6 +21,20 @@ export interface AppConfig {
   id: number;
   minimo_retiro_usd: number;
   puntos_por_usd: number;
+  limite_anuncios_diario: number;
+}
+
+export interface Tarea {
+  id: number | string;
+  tarea_key: string;
+  titulo: string;
+  descripcion: string;
+  url_externa: string | null;
+  recompensa_puntos: number;
+  tiempo_estimado: string;
+  activa: boolean;
+  orden: number;
+  created_at?: string;
 }
 
 export interface Perfil {
@@ -83,48 +97,64 @@ export const DEFAULT_CONFIG: AppConfig = {
   id: 1,
   minimo_retiro_usd: 5,
   puntos_por_usd: 1000,
+  limite_anuncios_diario: 10,
 };
 
 export const SUPPORT_EMAIL = 'soporte.viberush@gmail.com';
 export const PAYPAL_LOGO_SRC = '/assets/aistudio/Paypal_2014_logo__1__679be2a1.png';
 
-export const STREAK_REWARDS = [50, 75, 100, 125, 150, 200, 250];
+export const STREAK_BASE_POINTS = 50;
+export const STREAK_MULTIPLIERS = [1, 1.5, 2, 2.5, 3, 4, 5];
+export const STREAK_REWARDS = STREAK_MULTIPLIERS.map((m) => Math.round(STREAK_BASE_POINTS * m));
 
-export interface DailyTaskDefinition {
-  key: string;
-  title: string;
-  description: string;
-  points: number;
-}
-
-export const DAILY_TASKS: DailyTaskDefinition[] = [
+export const DEFAULT_FALLBACK_TASKS: Tarea[] = [
   {
-    key: 'encuesta_rapida',
-    title: 'Responder encuesta del día',
-    description: 'Cuéntanos qué tipo de recompensas prefieres.',
-    points: 120,
+    id: 1,
+    tarea_key: 'verificar_perfil',
+    titulo: 'Revisar seguridad de tu perfil',
+    descripcion: 'Verifica que tu correo y teléfono estén vinculados correctamente.',
+    url_externa: null,
+    recompensa_puntos: 40,
+    tiempo_estimado: '1 min',
+    activa: true,
+    orden: 1,
   },
   {
-    key: 'explorar_ofertas',
-    title: 'Revisar ofertas destacadas',
-    description: 'Abre el panel de tareas y descubre nuevas campañas.',
-    points: 60,
+    id: 2,
+    tarea_key: 'explorar_ofertas',
+    titulo: 'Explorar campañas destacadas',
+    descripcion: 'Revisa las ofertas activas en el muro de socios.',
+    url_externa: null,
+    recompensa_puntos: 60,
+    tiempo_estimado: '2 min',
+    activa: true,
+    orden: 2,
   },
   {
-    key: 'compartir_codigo',
-    title: 'Compartir tu código de invitación',
-    description: 'Copia o comparte tu código con un amigo.',
-    points: 80,
+    id: 3,
+    tarea_key: 'compartir_codigo',
+    titulo: 'Compartir tu enlace de invitación',
+    descripcion: 'Envía tu enlace único a un amigo en Web o Android.',
+    url_externa: null,
+    recompensa_puntos: 80,
+    tiempo_estimado: '2 min',
+    activa: true,
+    orden: 3,
   },
   {
-    key: 'verificar_perfil',
-    title: 'Revisar seguridad de tu perfil',
-    description: 'Verifica que tus datos de contacto estén al día.',
-    points: 40,
+    id: 4,
+    tarea_key: 'encuesta_rapida',
+    titulo: 'Responder encuesta rápida del día',
+    descripcion: 'Cuéntanos qué tipo de recompensas prefieres recibir.',
+    url_externa: null,
+    recompensa_puntos: 120,
+    tiempo_estimado: '4 min',
+    activa: true,
+    orden: 4,
   },
 ];
 
-export const DAILY_AD_LIMIT = 5;
+export const AD_DURATION_SECONDS = 15;
 export const AD_REWARD_POINTS = 25;
 export const REFERRAL_REWARD_POINTS = 500;
 

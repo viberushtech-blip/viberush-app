@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   Check,
   Copy,
+  ListChecks,
   Lock,
   MessageSquare,
   RefreshCw,
@@ -13,19 +14,21 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
+import { AdminTasksTab } from './AdminTasksTab';
 import { supabase } from '../lib/supabase';
 import {
   AppConfig,
   Perfil,
   Retiro,
   RetiroEstado,
+  Tarea,
   TicketSoporte,
   formatPoints,
   formatUsd,
   pointsToUsd,
 } from '../types';
 
-type AdminTab = 'retiros' | 'usuarios' | 'config' | 'soporte';
+type AdminTab = 'retiros' | 'tareas' | 'usuarios' | 'config' | 'soporte';
 
 interface AdminPanelProps {
   config: AppConfig;
@@ -49,6 +52,7 @@ export function AdminPanel({
   const [retiros, setRetiros] = useState<Retiro[]>([]);
   const [usuarios, setUsuarios] = useState<Perfil[]>([]);
   const [tickets, setTickets] = useState<TicketSoporte[]>([]);
+  const [tareas, setTareas] = useState<Tarea[]>([]);
 
   // Filters / drafts
   const [retiroFilter, setRetiroFilter] = useState<'todos' | RetiroEstado>('pendiente');
@@ -61,26 +65,30 @@ export function AdminPanel({
   // Config drafts
   const [minUsdInput, setMinUsdInput] = useState(String(config.minimo_retiro_usd));
   const [rateInput, setRateInput] = useState(String(config.puntos_por_usd));
+  const [adLimitInput, setAdLimitInput] = useState(String(config.limite_anuncios_diario));
   const [savingConfig, setSavingConfig] = useState(false);
 
   useEffect(() => {
     setMinUsdInput(String(config.minimo_retiro_usd));
     setRateInput(String(config.puntos_por_usd));
+    setAdLimitInput(String(config.limite_anuncios_diario));
   }, [config]);
 
   const loadAll = useCallback(async () => {
     if (!supabase) return;
     setLoading(true);
     try {
-      const [rRes, uRes, tRes] = await Promise.all([
+      const [rRes, uRes, tRes, tasksRes] = await Promise.all([
         supabase.from('retiros').select('*').order('created_at', { ascending: false }),
         supabase.from('perfiles').select('*').order('created_at', { ascending: false }),
         supabase.from('tickets_soporte').select('*').order('created_at', { ascending: false }),
+        supabase.from('tareas').select('*').order('orden', { ascending: true }),
       ]);
 
       if (!rRes.error && Array.isArray(rRes.data)) setRetiros(rRes.data as Retiro[]);
       if (!uRes.error && Array.isArray(uRes.data)) setUsuarios(uRes.data as Perfil[]);
       if (!tRes.error && Array.isArray(tRes.data)) setTickets(tRes.data as TicketSoporte[]);
+      if (!tasksRes.error && Array.isArray(tasksRes.data)) setTareas(tasksRes.data as Tarea[]);
     } catch {
       onToast('No se pudieron cargar los datos de administración');
     } finally {
@@ -194,12 +202,17 @@ export function AdminPanel({
     if (!supabase) return;
     const minUsd = Number(minUsdInput);
     const rate = Math.floor(Number(rateInput));
+    const adLimit = Math.floor(Number(adLimitInput));
     if (!Number.isFinite(minUsd) || minUsd < 0.5) {
       onToast('El mínimo de retiro debe ser al menos $0.50 USD');
       return;
     }
     if (!Number.isFinite(rate) || rate < 10) {
       onToast('La tasa debe ser al menos 10 puntos por USD');
+      return;
+    }
+    if (!Number.isFinite(adLimit) || adLimit < 1) {
+      onToast('El límite diario de anuncios debe ser al menos 1');
       return;
     }
     setSavingConfig(true);
@@ -209,6 +222,7 @@ export function AdminPanel({
         .update({
           minimo_retiro_usd: Math.round(minUsd * 100) / 100,
           puntos_por_usd: rate,
+          limite_anuncios_diario: adLimit,
           updated_at: new Date().toISOString(),
         })
         .eq('id', 1)
@@ -222,6 +236,7 @@ export function AdminPanel({
         id: 1,
         minimo_retiro_usd: Number(data.minimo_retiro_usd),
         puntos_por_usd: Number(data.puntos_por_usd),
+        limite_anuncios_diario: Number(data.limite_anuncios_diario ?? adLimit),
       });
       onToast('Configuración guardada');
     } finally {
@@ -275,6 +290,7 @@ export function AdminPanel({
 
   const tabs: { id: AdminTab; label: string; icon: React.ReactNode; count?: number }[] = [
     { id: 'retiros', label: 'Retiros', icon: <Wallet className="h-4 w-4" />, count: pendingRetirosCount },
+    { id: 'tareas', label: 'Gestionar Tareas', icon: <ListChecks className="h-4 w-4" />, count: tareas.length },
     { id: 'usuarios', label: 'Usuarios', icon: <Users className="h-4 w-4" /> },
     { id: 'config', label: 'Configuración', icon: <Settings className="h-4 w-4" /> },
     { id: 'soporte', label: 'Soporte', icon: <MessageSquare className="h-4 w-4" />, count: openTicketsCount },
@@ -553,6 +569,16 @@ export function AdminPanel({
         </section>
       )}
 
+      {/* B) Gestionar Tareas */}
+      {section === 'tareas' && (
+        <AdminTasksTab
+          tasks={tareas}
+          onReload={loadAll}
+          onTasksChanged={onAdminDataChanged}
+          onToast={onToast}
+        />
+      )}
+
       {/* C) Configuración Global */}
       {section === 'config' && (
         <section className="max-w-lg rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-[#131720]">
@@ -608,6 +634,25 @@ export function AdminPanel({
                 </span>
                 .
               </p>
+            </div>
+
+            <div>
+              <label
+                htmlFor="cfg-ad-limit"
+                className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
+              >
+                Límite diario de videos y anuncios
+              </label>
+              <input
+                id="cfg-ad-limit"
+                type="number"
+                step="1"
+                min="1"
+                required
+                value={adLimitInput}
+                onChange={(e) => setAdLimitInput(e.target.value)}
+                className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 font-mono text-sm tabular-nums text-slate-900 outline-none focus:border-rose-500 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+              />
             </div>
 
             <button
