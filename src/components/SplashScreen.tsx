@@ -10,7 +10,7 @@ export function SplashScreen({ fadingOut = false }: SplashScreenProps) {
       role="status"
       aria-live="polite"
       aria-label="Iniciando VibeRush"
-      className={`fixed inset-0 z-[100] flex flex-col items-center justify-between bg-[#FFFFFF] px-6 py-12 text-center transition-opacity duration-300 ${
+      className={`fixed inset-0 z-[100] flex flex-col items-center justify-between bg-[#FFFFFF] px-6 pt-[max(3rem,env(safe-area-inset-top,0px))] pb-[max(3rem,env(safe-area-inset-bottom,0px))] text-center transition-opacity duration-300 ${
         fadingOut ? 'pointer-events-none opacity-0' : 'opacity-100'
       }`}
     >

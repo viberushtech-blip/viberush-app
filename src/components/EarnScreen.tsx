@@ -1225,7 +1225,7 @@ export function EarnScreen({
 
       {/* Rewarded ad 15-second auto-credit modal */}
       {adModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 px-4 pt-[max(1rem,env(safe-area-inset-top,0px))] pb-[max(1rem,env(safe-area-inset-bottom,0px))] backdrop-blur-sm">
           <div className="animate-slide-up w-full max-w-sm rounded-3xl bg-white p-6 text-center shadow-xl dark:bg-[#131720]">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">

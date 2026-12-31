@@ -153,13 +153,13 @@ export function NewUserBonusModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-0 pt-[env(safe-area-inset-top,0px)] backdrop-blur-sm sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="new-user-bonus-title"
     >
       {/* Screenshot 1 visual clone: vibrant electric blue-violet fading into soft periwinkle */}
-      <div className="animate-slide-up relative max-h-[95vh] w-full max-w-[460px] overflow-y-auto rounded-t-[28px] bg-gradient-to-b from-[#1D2BFF] via-[#7A8BFF] via-[42%] to-[#DBE6FF] shadow-2xl sm:rounded-[30px]">
+      <div className="animate-slide-up relative max-h-[95vh] w-full max-w-[460px] overflow-y-auto rounded-t-[28px] bg-gradient-to-b from-[#1D2BFF] via-[#7A8BFF] via-[42%] to-[#DBE6FF] pb-[env(safe-area-inset-bottom,0px)] shadow-2xl sm:rounded-[30px]">
         {/* Ambient luminous clouds behind piggy bank */}
         <div
           aria-hidden="true"
@@ -171,7 +171,7 @@ export function NewUserBonusModal({
         />
 
         {/* Top Bar: Back arrow left, Title centered, Help (?) right */}
-        <header className="relative flex items-center justify-between px-4 pb-1 pt-4 text-white sm:px-5">
+        <header className="relative flex items-center justify-between px-4 pb-1 pt-[max(1rem,env(safe-area-inset-top,0px))] text-white sm:px-5 sm:pt-4">
           <button
             type="button"
             onClick={onClose}

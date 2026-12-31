@@ -932,7 +932,7 @@ export default function App() {
   if (!authReady) {
     return (
       <>
-        <div className="flex min-h-screen items-center justify-center bg-[#F5F6F8] dark:bg-[#0B0D12]">
+        <div className="pt-safe pb-safe flex min-h-screen items-center justify-center bg-[#F5F6F8] dark:bg-[#0B0D12]">
           <div className="text-center">
             <p className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">
               Vibe<span className="text-rose-600 dark:text-rose-500">Rush</span>
@@ -968,7 +968,7 @@ export default function App() {
   if (!profile) {
     return (
       <>
-        <div className="flex min-h-screen items-center justify-center bg-[#F5F6F8] p-6 dark:bg-[#0B0D12]">
+        <div className="pt-safe pb-safe flex min-h-screen items-center justify-center bg-[#F5F6F8] p-6 dark:bg-[#0B0D12]">
           <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm dark:border-slate-800 dark:bg-[#131720]">
             <p className="text-xl font-extrabold text-slate-900 dark:text-white">
               Vibe<span className="text-rose-600 dark:text-rose-500">Rush</span>
@@ -1117,7 +1117,7 @@ export default function App() {
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Compact mobile top bar (hidden on Inicio because ShortsFeed has its own top header) */}
         {tab !== 'inicio' && (
-          <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-slate-200 bg-white/90 px-4 backdrop-blur-md dark:border-slate-800 dark:bg-[#131720]/90 lg:hidden">
+          <header className="sticky top-0 z-30 flex min-h-[3.5rem] items-center justify-between border-b border-slate-200 bg-white/90 px-4 pt-[env(safe-area-inset-top,0px)] backdrop-blur-md dark:border-slate-800 dark:bg-[#131720]/90 lg:hidden">
             <span className="whitespace-nowrap text-lg font-extrabold tracking-tight text-slate-900 dark:text-white">
               Vibe<span className="text-rose-600 dark:text-rose-500">Rush</span>
             </span>
@@ -1169,7 +1169,7 @@ export default function App() {
           />
         ) : (
         /* Scrollable page canvas for all other tabs */
-        <main className="mx-auto w-full max-w-5xl flex-1 px-4 pb-24 pt-6 sm:px-6 lg:px-10 lg:pb-12 lg:pt-8">
+        <main className="mx-auto w-full max-w-5xl flex-1 px-4 pb-[calc(6rem+env(safe-area-inset-bottom,0px))] pt-6 sm:px-6 lg:px-10 lg:pb-12 lg:pt-8">
           {profile.bloqueado && (
             <div className="mb-5 flex items-start gap-3 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-200">
               <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" />
@@ -1340,7 +1340,7 @@ export default function App() {
       {toast && (
         <div
           role="status"
-          className="animate-fade pointer-events-none fixed bottom-20 left-1/2 z-50 -translate-x-1/2 whitespace-nowrap rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-semibold text-white shadow-lg dark:bg-white dark:text-slate-900 lg:bottom-6"
+          className="animate-fade pointer-events-none fixed bottom-[calc(5rem+env(safe-area-inset-bottom,0px))] left-1/2 z-50 -translate-x-1/2 whitespace-nowrap rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-semibold text-white shadow-lg dark:bg-white dark:text-slate-900 lg:bottom-6"
         >
           {toast}
         </div>

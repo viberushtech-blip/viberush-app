@@ -260,7 +260,7 @@ export function AuthScreen({ darkMode, onToggleTheme, onAuthSuccess }: AuthScree
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#F5F6F8] text-slate-900 dark:bg-[#0B0D12] dark:text-slate-50">
+    <div className="pt-safe pb-safe flex min-h-screen flex-col bg-[#F5F6F8] text-slate-900 dark:bg-[#0B0D12] dark:text-slate-50">
       {/* Top minimal bar */}
       <header className="mx-auto flex w-full max-w-6xl items-center justify-between px-6 py-4">
         <span className="whitespace-nowrap text-xl font-extrabold tracking-tight text-slate-900 dark:text-white">

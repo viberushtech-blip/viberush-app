@@ -542,9 +542,9 @@ export function ShortsFeed({
   );
 
   return (
-    <div className="flex h-[calc(100dvh-4rem)] w-full flex-col overflow-hidden bg-[#06070A] text-white lg:h-screen">
+    <div className="flex h-[calc(100dvh-4rem-env(safe-area-inset-bottom,0px))] w-full flex-col overflow-hidden bg-[#06070A] text-white lg:h-screen">
       {/* Top Bar (STRICTLY outside the YouTube player frame) */}
-      <header className="z-20 shrink-0 border-b border-white/10 bg-[#0B0D12]/95 px-3 pt-2.5 pb-2 backdrop-blur-md">
+      <header className="z-20 shrink-0 border-b border-white/10 bg-[#0B0D12]/95 px-3 pt-[max(0.625rem,env(safe-area-inset-top,0px))] pb-2 backdrop-blur-md">
         {/* Mobile compact brand + balance + controls row */}
         <div className="mb-2 flex items-center justify-between gap-2 lg:hidden">
           <span className="whitespace-nowrap text-base font-extrabold tracking-tight text-white">
@@ -834,7 +834,22 @@ export function ShortsFeed({
             ) : (
               videos.map((video, index) => {
                 const isActive = index === activeIndex;
+                const isNext = index === activeIndex + 1;
                 const embedUrl = isActive ? buildYouTubeEmbedUrl(video.videoId) : '';
+                if (!isActive && !isNext) {
+                  // Destroy off-screen iframes & images to keep Android RAM usage minimal
+                  return (
+                    <div
+                      key={video.videoId}
+                      ref={(el) => {
+                        slideRefs.current[index] = el;
+                      }}
+                      data-index={index}
+                      className="h-full w-full shrink-0 snap-start snap-always bg-black"
+                      aria-hidden="true"
+                    />
+                  );
+                }
                 return (
                   <div
                     key={video.videoId}
@@ -842,7 +857,7 @@ export function ShortsFeed({
                       slideRefs.current[index] = el;
                     }}
                     data-index={index}
-                    className="flex h-full w-full snap-start snap-always flex-col bg-black"
+                    className="flex h-full w-full shrink-0 snap-start snap-always flex-col bg-black"
                   >
                     {/* Pure YouTube iframe slot (ZERO overlays obstructing player controls) */}
                     <div className="relative min-h-0 flex-1 overflow-hidden bg-black">
@@ -868,7 +883,8 @@ export function ShortsFeed({
                             src={video.thumbnail}
                             alt={video.title}
                             className="h-full w-full object-cover opacity-80"
-                            loading="lazy"
+                            loading="eager"
+                            decoding="async"
                           />
                           <div className="absolute inset-0 flex items-center justify-center bg-black/25">
                             <span className="flex h-14 w-14 items-center justify-center rounded-full bg-black/60 text-white backdrop-blur-sm">
@@ -1089,7 +1105,7 @@ export function ShortsFeed({
       {/* Activity & Withdrawals Slide-up Drawer */}
       {activityOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 backdrop-blur-sm sm:items-center sm:p-4"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)] backdrop-blur-sm sm:items-center sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-label="Historial de puntos y retiros"
@@ -1192,7 +1208,7 @@ export function ShortsFeed({
       {/* Floating Bonus Multiplier Card (shown when 12s Short ring completes) */}
       {bonusVideo && (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-4 backdrop-blur-sm sm:items-center"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 px-4 pt-[max(1rem,env(safe-area-inset-top,0px))] pb-[max(1rem,env(safe-area-inset-bottom,0px))] backdrop-blur-sm sm:items-center"
           role="dialog"
           aria-modal="true"
           aria-label="Recompensa lista"

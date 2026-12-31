@@ -67,6 +67,82 @@ jobs:
           npx cap sync android
           chmod +x android/gradlew
 
+      - name: Configure hardware acceleration and official VibeRush launcher icons
+        run: |
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          if [ -f "$MANIFEST" ]; then
+            python3 - <<'PYEOF'
+          import re
+          path = "android/app/src/main/AndroidManifest.xml"
+          with open(path, "r", encoding="utf-8") as f:
+              xml = f.read()
+
+          def ensure_hw_accel(match):
+              tag = match.group(0)
+              if "android:hardwareAccelerated=" in tag:
+                  return re.sub(r'android:hardwareAccelerated="[^"]*"', 'android:hardwareAccelerated="true"', tag)
+              return tag.replace("<activity", '<activity\n            android:hardwareAccelerated="true"', 1)
+
+          xml = re.sub(r'<activity\b[^>]*>', ensure_hw_accel, xml, count=1)
+          with open(path, "w", encoding="utf-8") as f:
+              f.write(xml)
+          print("Updated AndroidManifest.xml with android:hardwareAccelerated=\"true\"")
+          PYEOF
+          fi
+
+          LOGO="public/assets/aistudio/_cono_ne_n_futurista_con_rayo_3168cb00.png"
+          if [ ! -f "$LOGO" ]; then
+            LOGO="$(find public -maxdepth 4 \( -iname '*logo*.png' -o -iname '*rayo*.png' -o -iname '*icon*.png' \) | head -n 1 || true)"
+          fi
+
+          if [ -n "$LOGO" ] && [ -f "$LOGO" ]; then
+            echo "Using official launcher logo: $LOGO"
+            rm -rf android/app/src/main/res/mipmap-anydpi-v26
+            python3 - "$LOGO" <<'PYEOF' || true
+          import os, sys, shutil
+          logo_path = sys.argv[1]
+          res_dir = "android/app/src/main/res"
+          sizes = {
+              "mipmap-mdpi": 48,
+              "mipmap-hdpi": 72,
+              "mipmap-xhdpi": 96,
+              "mipmap-xxhdpi": 144,
+              "mipmap-xxxhdpi": 192,
+          }
+          try:
+              from PIL import Image
+              img = Image.open(logo_path).convert("RGBA")
+              w, h = img.size
+              side = min(w, h)
+              left = (w - side) // 2
+              top = (h - side) // 2
+              square = img.crop((left, top, left + side, top + side))
+              use_pil = True
+          except Exception as e:
+              print(f"PIL unavailable ({e}), copying source logo directly")
+              use_pil = False
+
+          for folder, px in sizes.items():
+              target_dir = os.path.join(res_dir, folder)
+              os.makedirs(target_dir, exist_ok=True)
+              for name in ("ic_launcher.png", "ic_launcher_round.png", "ic_launcher_foreground.png"):
+                  dest = os.path.join(target_dir, name)
+                  if use_pil:
+                      square.resize((px, px), Image.LANCZOS).save(dest, "PNG")
+                  else:
+                      shutil.copyfile(logo_path, dest)
+              print(f"Updated icons in {target_dir} ({px}px)")
+          PYEOF
+            # Guarantee every mipmap-* folder has PNG icons even if python3/PIL failed
+            for dir in android/app/src/main/res/mipmap-*; do
+              [ -d "$dir" ] || continue
+              [ -f "$dir/ic_launcher.png" ] || cp "$LOGO" "$dir/ic_launcher.png"
+              [ -f "$dir/ic_launcher_round.png" ] || cp "$LOGO" "$dir/ic_launcher_round.png"
+            done
+          else
+            echo "Warning: VibeRush logo not found; keeping default launcher icon."
+          fi
+
       - name: Generate Android signing keystore
         id: keystore
         run: |
