@@ -20,6 +20,7 @@ import {
   AppConfig,
   Perfil,
   REFERRAL_REWARD_POINTS,
+  SPONSORED_DIRECT_URL,
   STREAK_MULTIPLIERS,
   STREAK_REWARDS,
   Tarea,
@@ -96,6 +97,9 @@ export function EarnScreen({
   const [adSecondsLeft, setAdSecondsLeft] = useState(AD_DURATION_SECONDS);
   const [adCrediting, setAdCrediting] = useState(false);
   const adCompletedRef = useRef(false);
+
+  // Track tasks whose required sponsored link has been opened
+  const [openedTaskKeys, setOpenedTaskKeys] = useState<string[]>([]);
 
   // Integrated Offerwall selector
   const [offerwallProvider, setOfferwallProvider] = useState<'bitlabs' | 'adgate' | 'custom'>('bitlabs');
@@ -423,17 +427,27 @@ export function EarnScreen({
             </div>
           </div>
 
-          <button
-            type="button"
-            disabled={adsRemaining <= 0 || busyKey === 'anuncio' || profile.bloqueado}
-            onClick={handleStartAd}
-            className="mt-5 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white transition-colors hover:bg-slate-800 disabled:opacity-50 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-200"
-          >
-            <Play className="h-4 w-4" />
-            {adsRemaining > 0
-              ? `Ver anuncio ${AD_DURATION_SECONDS}s (+${AD_REWARD_POINTS} pts)`
-              : 'Límite diario alcanzado'}
-          </button>
+          {adsRemaining > 0 && busyKey !== 'anuncio' && !profile.bloqueado ? (
+            <a
+              href={SPONSORED_DIRECT_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={handleStartAd}
+              className="mt-5 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white transition-colors hover:bg-slate-800 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-200"
+            >
+              <Play className="h-4 w-4" />
+              {`Ver anuncio ${AD_DURATION_SECONDS}s (+${AD_REWARD_POINTS} pts)`}
+            </a>
+          ) : (
+            <button
+              type="button"
+              disabled
+              className="mt-5 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white opacity-50 dark:bg-white dark:text-slate-900"
+            >
+              <Play className="h-4 w-4" />
+              {busyKey === 'anuncio' ? 'Acreditando...' : 'Límite diario alcanzado'}
+            </button>
+          )}
         </section>
       </div>
 
@@ -463,7 +477,11 @@ export function EarnScreen({
             {sortedTasks.map((task) => {
               const done = completedTaskKeys.includes(task.tarea_key);
               const isBusy = busyKey === task.tarea_key;
-              const externalUrl = safeHttpUrl(task.url_externa);
+              const isSponsoredTask = task.tarea_key === 'explorar_ofertas';
+              const externalUrl = isSponsoredTask
+                ? safeHttpUrl(task.url_externa) ?? SPONSORED_DIRECT_URL
+                : safeHttpUrl(task.url_externa);
+              const hasOpenedLink = !isSponsoredTask || openedTaskKeys.includes(task.tarea_key);
 
               return (
                 <article
@@ -487,6 +505,11 @@ export function EarnScreen({
                     <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
                       {task.descripcion}
                     </p>
+                    {isSponsoredTask && !done && !hasOpenedLink && (
+                      <p className="mt-2 text-[11px] font-medium text-amber-600 dark:text-amber-400">
+                        Abre la campaña patrocinada primero para desbloquear la recompensa.
+                      </p>
+                    )}
                   </div>
 
                   <div className="mt-4 flex gap-2">
@@ -495,20 +518,31 @@ export function EarnScreen({
                         href={externalUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="flex h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                        onClick={() => {
+                          if (!openedTaskKeys.includes(task.tarea_key)) {
+                            setOpenedTaskKeys((prev) => [...prev, task.tarea_key]);
+                          }
+                        }}
+                        className={`flex h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-xs font-semibold transition-colors ${
+                          isSponsoredTask && !done && !hasOpenedLink
+                            ? 'flex-1 bg-rose-600 text-white hover:bg-rose-700'
+                            : 'border border-slate-200 text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800'
+                        }`}
                       >
                         <ExternalLink className="h-3.5 w-3.5" />
-                        Abrir
+                        {isSponsoredTask && !done && !hasOpenedLink ? 'Abrir campaña' : 'Abrir'}
                       </a>
                     )}
                     <button
                       type="button"
-                      disabled={done || isBusy || profile.bloqueado}
+                      disabled={done || isBusy || profile.bloqueado || !hasOpenedLink}
                       onClick={() => void onCompleteTask(task.tarea_key, task.titulo)}
                       className={`flex h-10 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-4 text-xs font-semibold transition-colors ${
                         done
                           ? 'cursor-default bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
-                          : 'bg-rose-600 text-white hover:bg-rose-700 disabled:opacity-60'
+                          : !hasOpenedLink
+                            ? 'cursor-not-allowed bg-slate-100 text-slate-400 dark:bg-slate-800 dark:text-slate-500'
+                            : 'bg-rose-600 text-white hover:bg-rose-700 disabled:opacity-60'
                       }`}
                     >
                       {done ? (

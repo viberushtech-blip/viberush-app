@@ -178,7 +178,7 @@ export const DEFAULT_FALLBACK_TASKS: Tarea[] = [
     tarea_key: 'explorar_ofertas',
     titulo: 'Explorar campañas destacadas',
     descripcion: 'Revisa las ofertas activas en el muro de socios.',
-    url_externa: null,
+    url_externa: 'https://uplcm.com/4/12608658',
     recompensa_puntos: 60,
     tiempo_estimado: '2 min',
     activa: true,
@@ -212,6 +212,7 @@ export const AD_DURATION_SECONDS = 15;
 export const AD_REWARD_POINTS = 10;
 export const SHORT_REWARD_POINTS = 10;
 export const REFERRAL_REWARD_POINTS = 500;
+export const SPONSORED_DIRECT_URL = 'https://uplcm.com/4/12608658';
 
 export function formatPoints(value: number): string {
   return Math.trunc(value).toLocaleString('es-ES');
