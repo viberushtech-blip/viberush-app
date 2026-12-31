@@ -1,6 +1,7 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 
-const rawUrl = (import.meta.env.VITE_SUPABASE_URL ?? '').trim() || 'https://awsrdhiufmptjyqshwsg.supabase.co';
+const rawUrl =
+  (import.meta.env.VITE_SUPABASE_URL ?? '').trim() || 'https://awsrdhiufmptjyqshwsg.supabase.co';
 const rawKey = (
   import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ??
   import.meta.env.VITE_SUPABASE_ANON_KEY ??
@@ -43,8 +44,9 @@ export const supabase: SupabaseClient | null =
   isSupabaseConfigured && validatedUrl
     ? createClient(validatedUrl, rawKey, {
         auth: {
-          persistSession: false,
-          autoRefreshToken: false,
+          persistSession: true,
+          autoRefreshToken: true,
+          detectSessionInUrl: true,
         },
       })
     : null;
