@@ -267,7 +267,7 @@ export function NewUserBonusModal({
                 return (
                   <div key={phase.fase} className="contents">
                     <div
-                      className={`relative flex h-[86px] flex-col items-center justify-between overflow-visible rounded-2xl px-1.5 py-2.5 text-center transition-all ${
+                      className={`relative flex min-h-[98px] flex-col items-center justify-between overflow-visible rounded-2xl px-1.5 py-2 text-center transition-all ${
                         isActive
                           ? 'bg-gradient-to-b from-[#FF2A62] via-[#FF4D77] to-[#FF7B93] text-white shadow-md shadow-rose-500/25'
                           : isCompleted
@@ -280,7 +280,7 @@ export function NewUserBonusModal({
                         viewBox="0 0 100 18"
                         preserveAspectRatio="none"
                         aria-hidden="true"
-                        className="pointer-events-none absolute inset-x-0 top-[44%] h-4 w-full"
+                        className="pointer-events-none absolute inset-x-0 top-[36%] h-4 w-full"
                       >
                         <path
                           d="M0 2 Q50 18 100 2"
@@ -306,15 +306,20 @@ export function NewUserBonusModal({
                       <span className="relative font-mono text-xl font-black leading-none tracking-tight tabular-nums sm:text-[22px]">
                         $ {phase.usd}
                       </span>
-                      <span className="relative whitespace-nowrap text-[10px] font-bold tracking-tight text-white/95 sm:text-[11px]">
-                        {isCompleted
-                          ? 'Acreditada'
-                          : isActive
-                            ? completedCount === 3
-                              ? '¡Lista!'
-                              : 'En progreso'
-                            : `Fase ${phase.fase}`}
-                      </span>
+                      <div className="relative flex flex-col items-center gap-0.5 leading-tight">
+                        <span className="whitespace-nowrap text-[10px] font-bold tracking-tight text-white/95 sm:text-[11px]">
+                          {isCompleted
+                            ? 'Acreditada'
+                            : isActive
+                              ? completedCount === 3
+                                ? '¡Lista!'
+                                : 'En progreso'
+                              : `Fase ${phase.fase}`}
+                        </span>
+                        <span className="whitespace-nowrap rounded-full bg-white/20 px-1.5 py-0.5 font-mono text-[9px] font-extrabold tabular-nums text-white sm:text-[10px]">
+                          {formatPoints(phase.points)} pts
+                        </span>
+                      </div>
                     </div>
 
                     {idx < PIGGY_BANK_PHASES.length - 1 && (

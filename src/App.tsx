@@ -18,6 +18,7 @@ import { LegalDocType, LegalModal } from './components/LegalModal';
 import { NewUserBonusModal } from './components/NewUserBonusModal';
 import { ProfileScreen } from './components/ProfileScreen';
 import { ShortsFeed } from './components/ShortsFeed';
+import { SplashScreen } from './components/SplashScreen';
 import { SupportScreen } from './components/SupportScreen';
 import { WithdrawScreen } from './components/WithdrawScreen';
 import { supabase } from './lib/supabase';
@@ -76,6 +77,8 @@ export default function App() {
 
   const [session, setSession] = useState<Session | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  const [splashVisible, setSplashVisible] = useState(true);
+  const [splashFading, setSplashFading] = useState(false);
 
   const [config, setConfig] = useState<AppConfig>(DEFAULT_CONFIG);
   const [profile, setProfile] = useState<Perfil | null>(null);
@@ -111,6 +114,16 @@ export default function App() {
     setToast(msg);
     window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(null), 2600);
+  }, []);
+
+  // Show clean white VibeRush SplashScreen for 1.8s on startup (web & Android APK)
+  useEffect(() => {
+    const fadeTimer = window.setTimeout(() => setSplashFading(true), 1520);
+    const hideTimer = window.setTimeout(() => setSplashVisible(false), 1820);
+    return () => {
+      window.clearTimeout(fadeTimer);
+      window.clearTimeout(hideTimer);
+    };
   }, []);
 
   // Sync Tailwind dark class & browser theme-color
@@ -913,17 +926,22 @@ export default function App() {
     }
   };
 
+  const splashOverlay = splashVisible ? <SplashScreen fadingOut={splashFading} /> : null;
+
   // Loading auth state
   if (!authReady) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#F5F6F8] dark:bg-[#0B0D12]">
-        <div className="text-center">
-          <p className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">
-            Vibe<span className="text-rose-600 dark:text-rose-500">Rush</span>
-          </p>
-          <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">Cargando tu cuenta...</p>
+      <>
+        <div className="flex min-h-screen items-center justify-center bg-[#F5F6F8] dark:bg-[#0B0D12]">
+          <div className="text-center">
+            <p className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">
+              Vibe<span className="text-rose-600 dark:text-rose-500">Rush</span>
+            </p>
+            <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">Cargando tu cuenta...</p>
+          </div>
         </div>
-      </div>
+        {splashOverlay}
+      </>
     );
   }
 
@@ -941,6 +959,7 @@ export default function App() {
             {toast}
           </div>
         )}
+        {splashOverlay}
       </>
     );
   }
@@ -948,39 +967,42 @@ export default function App() {
   // Authenticated, loading/error profile
   if (!profile) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#F5F6F8] p-6 dark:bg-[#0B0D12]">
-        <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm dark:border-slate-800 dark:bg-[#131720]">
-          <p className="text-xl font-extrabold text-slate-900 dark:text-white">
-            Vibe<span className="text-rose-600 dark:text-rose-500">Rush</span>
-          </p>
-          {profileError ? (
-            <>
-              <AlertTriangle className="mx-auto mt-5 h-8 w-8 text-amber-500" />
-              <p className="mt-3 text-sm text-slate-600 dark:text-slate-300">{profileError}</p>
-              <div className="mt-5 flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => void loadUserWorkspace(session.user.id)}
-                  className="h-11 flex-1 rounded-xl bg-rose-600 px-4 text-xs font-semibold text-white hover:bg-rose-700"
-                >
-                  Reintentar
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleSignOut()}
-                  className="h-11 flex-1 rounded-xl border border-slate-200 px-4 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:text-slate-200"
-                >
-                  Salir
-                </button>
-              </div>
-            </>
-          ) : (
-            <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">
-              Sincronizando tu perfil...
+      <>
+        <div className="flex min-h-screen items-center justify-center bg-[#F5F6F8] p-6 dark:bg-[#0B0D12]">
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm dark:border-slate-800 dark:bg-[#131720]">
+            <p className="text-xl font-extrabold text-slate-900 dark:text-white">
+              Vibe<span className="text-rose-600 dark:text-rose-500">Rush</span>
             </p>
-          )}
+            {profileError ? (
+              <>
+                <AlertTriangle className="mx-auto mt-5 h-8 w-8 text-amber-500" />
+                <p className="mt-3 text-sm text-slate-600 dark:text-slate-300">{profileError}</p>
+                <div className="mt-5 flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void loadUserWorkspace(session.user.id)}
+                    className="h-11 flex-1 rounded-xl bg-rose-600 px-4 text-xs font-semibold text-white hover:bg-rose-700"
+                  >
+                    Reintentar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleSignOut()}
+                    className="h-11 flex-1 rounded-xl border border-slate-200 px-4 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:text-slate-200"
+                  >
+                    Salir
+                  </button>
+                </div>
+              </>
+            ) : (
+              <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">
+                Sincronizando tu perfil...
+              </p>
+            )}
+          </div>
         </div>
-      </div>
+        {splashOverlay}
+      </>
     );
   }
 
@@ -1323,6 +1345,8 @@ export default function App() {
           {toast}
         </div>
       )}
+
+      {splashOverlay}
     </div>
   );
 }

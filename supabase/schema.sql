@@ -136,7 +136,7 @@ create table if not exists public.tareas (
 insert into public.tareas (tarea_key, titulo, descripcion, url_externa, recompensa_puntos, tiempo_estimado, activa, orden)
 values
   ('verificar_perfil', 'Revisar seguridad de tu perfil', 'Verifica que tu correo y teléfono estén vinculados correctamente.', null, 40, '1 min', true, 1),
-  ('explorar_ofertas', 'Explorar campañas destacadas', 'Revisa las ofertas activas en el muro de socios.', 'https://uplcm.com/4/12608658', 60, '2 min', true, 2),
+  ('explorar_ofertas', 'Explorar oferta patrocinada premium', 'Abre la oferta patrocinada y espera 15 segundos para acreditar tu recompensa.', 'https://dnotknowhate.com?Of3jJ=1744769', 60, '15 seg', true, 2),
   ('compartir_codigo', 'Compartir tu enlace de invitación', 'Envía tu enlace único a un amigo en Web o Android.', null, 80, '2 min', true, 3),
   ('encuesta_rapida', 'Responder encuesta rápida del día', 'Cuéntanos qué tipo de recompensas prefieres recibir.', null, 120, '4 min', true, 4)
 on conflict (tarea_key) do nothing;

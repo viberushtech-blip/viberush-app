@@ -6,7 +6,6 @@ import {
   ExternalLink,
   Flame,
   Gift,
-  Layers,
   Maximize2,
   Megaphone,
   Play,
@@ -28,9 +27,10 @@ import {
 } from './RewardArtwork';
 import { ProfileVerifyModal, SurveyModal } from './TaskSurveyModal';
 import { openExternalUrl } from '../lib/external';
-import { safeHttpUrl, safeHttpsUrl } from '../lib/supabase';
+import { safeHttpUrl } from '../lib/supabase';
 import {
   ACTIVE_TIME_CHESTS,
+  ADMAVEN_SMARTLINK_URL,
   AD_DURATION_SECONDS,
   AD_REWARD_POINTS,
   ActiveTimeChest,
@@ -50,7 +50,6 @@ import {
   pointsToUsd,
 } from '../types';
 
-const ENV_OFFERWALL_URL = (import.meta.env.VITE_OFFERWALL_URL ?? '').trim();
 const EXTERNAL_TASK_VERIFY_SECONDS = 30;
 const INTERNAL_TASK_VERIFY_SECONDS = 10;
 
@@ -182,10 +181,6 @@ export function EarnScreen({
 
   // Primary Offerwall selector (BitLabs vs TimeWall)
   const [primaryWallTab, setPrimaryWallTab] = useState<'bitlabs' | 'timewall'>('bitlabs');
-  // Secondary Offerwall selector
-  const [offerwallProvider, setOfferwallProvider] = useState<'adgate' | 'custom'>('adgate');
-  const [customOfferwallInput, setCustomOfferwallInput] = useState('');
-  const [activeOfferwallUrl, setActiveOfferwallUrl] = useState<string>(ENV_OFFERWALL_URL);
 
   const today = getTodayIso();
   const streakClaimedToday = profile.ultimo_checkin === today;
@@ -250,18 +245,6 @@ export function EarnScreen({
           ? 'bitlabs'
           : 'timewall';
   const activePrimaryWallUrl = effectivePrimaryWall === 'bitlabs' ? bitlabsUrl : timewallUrl;
-
-  const offerwallSrc = useMemo(() => {
-    const validBase = safeHttpsUrl(activeOfferwallUrl);
-    if (!validBase) return null;
-    try {
-      const url = new URL(validBase);
-      url.searchParams.set('user_id', profile.id);
-      return url.toString();
-    } catch {
-      return null;
-    }
-  }, [activeOfferwallUrl, profile.id]);
 
   const scrollToSection = (id: string) => {
     const el = document.getElementById(id);
@@ -371,17 +354,6 @@ export function EarnScreen({
     if (!code) return;
     const ok = await onRedeemReferral(code);
     if (ok) setReferralInput('');
-  };
-
-  const handleConnectOfferwall = (e: React.FormEvent) => {
-    e.preventDefault();
-    const valid = safeHttpsUrl(customOfferwallInput);
-    if (!valid) {
-      onToast('Ingresa una URL válida que empiece con https://');
-      return;
-    }
-    setActiveOfferwallUrl(valid);
-    onToast('Muro de ofertas conectado');
   };
 
   const adProgressPct = Math.min(
@@ -666,10 +638,12 @@ export function EarnScreen({
               const isSurveyTask = task.tarea_key === 'encuesta_rapida';
               const isProfileTask = task.tarea_key === 'verificar_perfil';
               const isShareTask = task.tarea_key === 'compartir_codigo';
-              const isSponsoredTask = task.tarea_key === 'explorar_ofertas';
+              const isSponsoredTask =
+                task.tarea_key === 'explorar_ofertas' ||
+                task.titulo.toLowerCase().includes('oferta patrocinada premium');
 
               const externalUrl = isSponsoredTask
-                ? safeHttpUrl(task.url_externa) ?? SPONSORED_DIRECT_URL
+                ? ADMAVEN_SMARTLINK_URL
                 : safeHttpUrl(task.url_externa);
 
               const timerEnd = taskTimerEnds[task.tarea_key];
@@ -677,9 +651,11 @@ export function EarnScreen({
               const secondsLeft = timerStarted
                 ? Math.max(0, Math.ceil((timerEnd - nowMs) / 1000))
                 : 0;
-              const timerTotal = externalUrl
-                ? EXTERNAL_TASK_VERIFY_SECONDS
-                : INTERNAL_TASK_VERIFY_SECONDS;
+              const timerTotal = isSponsoredTask
+                ? AD_DURATION_SECONDS
+                : externalUrl
+                  ? EXTERNAL_TASK_VERIFY_SECONDS
+                  : INTERNAL_TASK_VERIFY_SECONDS;
               const timerFinished = timerStarted && secondsLeft === 0;
               const timerProgress = timerStarted
                 ? Math.min(100, ((timerTotal - secondsLeft) / timerTotal) * 100)
@@ -711,7 +687,7 @@ export function EarnScreen({
                       <Clock className="h-3 w-3" />
                       {task.tiempo_estimado || '2 min'}
                       {!done && isSurveyTask && ' · 3 preguntas rápidas'}
-                      {!done && externalUrl && !timerStarted && ` · Verificación ${EXTERNAL_TASK_VERIFY_SECONDS}s`}
+                      {!done && externalUrl && !timerStarted && ` · Verificación ${timerTotal}s`}
                     </p>
 
                     {!done && timerStarted && !timerFinished && (
@@ -780,7 +756,7 @@ export function EarnScreen({
                           onClick={(e) => {
                             e.preventDefault();
                             openExternalUrl(externalUrl);
-                            startTaskTimer(task.tarea_key, EXTERNAL_TASK_VERIFY_SECONDS);
+                            startTaskTimer(task.tarea_key, timerTotal);
                           }}
                           className="flex h-9 min-w-[82px] items-center justify-center gap-1 whitespace-nowrap rounded-full bg-gradient-to-r from-[#FF4B77] to-[#E11D48] px-3.5 font-mono text-xs font-extrabold tabular-nums text-white shadow-sm shadow-rose-500/20 transition-transform hover:brightness-105 active:scale-95"
                         >
@@ -947,12 +923,12 @@ export function EarnScreen({
 
             {!streakClaimedToday && !profile.bloqueado && busyKey !== 'racha' && (
               <a
-                href={SPONSORED_DIRECT_URL}
+                href={ADMAVEN_SMARTLINK_URL}
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={(e) => {
                   e.preventDefault();
-                  openExternalUrl(SPONSORED_DIRECT_URL);
+                  openExternalUrl(ADMAVEN_SMARTLINK_URL);
                   handleStartStreakX2();
                 }}
                 className="flex h-12 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-gradient-to-r from-amber-400 to-orange-500 px-4 text-xs font-extrabold text-slate-950 shadow-sm transition-transform hover:brightness-105 active:scale-[0.98]"
@@ -1148,82 +1124,6 @@ export function EarnScreen({
                 loading="lazy"
               />
             </>
-          )}
-        </div>
-
-        {/* Otros muros de ofertas (AdGate Media / Otro) */}
-        <div className="overflow-hidden rounded-3xl border border-slate-100 bg-white dark:border-slate-800 dark:bg-[#131720]">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">
-            <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
-              <Layers className="h-4 w-4 text-slate-500" />
-              Otros muros de ofertas (AdGate Media)
-            </h3>
-
-            <div className="flex items-center gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-900">
-              {(
-                [
-                  { id: 'adgate', label: 'AdGate' },
-                  { id: 'custom', label: 'Otro' },
-                ] as const
-              ).map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => setOfferwallProvider(p.id)}
-                  className={`h-8 whitespace-nowrap rounded-md px-3 text-xs font-semibold transition-colors ${
-                    offerwallProvider === p.id
-                      ? 'bg-white text-slate-900 shadow-sm dark:bg-[#1E2433] dark:text-white'
-                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400'
-                  }`}
-                >
-                  {p.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {offerwallSrc ? (
-            <iframe
-              src={offerwallSrc}
-              title={`Muro de ofertas ${offerwallProvider}`}
-              className="h-[460px] w-full border-0 bg-white dark:bg-slate-950"
-              sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
-              referrerPolicy="no-referrer-when-downgrade"
-              loading="lazy"
-            />
-          ) : (
-            <div className="p-5 sm:p-6">
-              <p className="text-sm font-semibold text-slate-900 dark:text-white">
-                Espacio seguro listo para integrar{' '}
-                {offerwallProvider === 'adgate' ? 'AdGate Media' : 'tu muro de ofertas HTTPS'}
-              </p>
-              <p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-                Configura{' '}
-                <code className="font-mono text-slate-700 dark:text-slate-300">
-                  VITE_OFFERWALL_URL
-                </code>{' '}
-                en tu entorno para cargarlo automáticamente, o pega aquí una URL HTTPS de Offerwall.
-              </p>
-              <form onSubmit={handleConnectOfferwall} className="mt-4 flex flex-col gap-2 sm:flex-row">
-                <input
-                  type="url"
-                  value={customOfferwallInput}
-                  onChange={(e) => setCustomOfferwallInput(e.target.value)}
-                  placeholder={
-                    offerwallProvider === 'adgate'
-                      ? 'https://wall.adgaterewards.com/...'
-                      : 'https://tu-offerwall.com/...'
-                  }
-                  className="h-11 min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-xs text-slate-900 outline-none focus:border-rose-500 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-                />
-                <button
-                  type="submit"
-                  className="h-11 whitespace-nowrap rounded-full bg-slate-900 px-5 text-xs font-bold text-white hover:bg-slate-800 dark:bg-white dark:text-slate-900"
-                >
-                  Cargar muro
-                </button>
-              </form>
-            </div>
           )}
         </div>
       </section>

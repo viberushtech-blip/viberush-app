@@ -237,11 +237,11 @@ export const DEFAULT_FALLBACK_TASKS: Tarea[] = [
   {
     id: 2,
     tarea_key: 'explorar_ofertas',
-    titulo: 'Explorar campañas destacadas',
-    descripcion: 'Revisa las ofertas activas en el muro de socios.',
-    url_externa: 'https://uplcm.com/4/12608658',
+    titulo: 'Explorar oferta patrocinada premium',
+    descripcion: 'Abre la oferta patrocinada y espera 15 segundos para acreditar tu recompensa.',
+    url_externa: 'https://dnotknowhate.com?Of3jJ=1744769',
     recompensa_puntos: 600,
-    tiempo_estimado: '2 min',
+    tiempo_estimado: '15 seg',
     activa: true,
     orden: 2,
   },
@@ -274,6 +274,7 @@ export const AD_REWARD_POINTS = 100;
 export const SHORT_REWARD_POINTS = 100;
 export const REFERRAL_REWARD_POINTS = 5000;
 export const SPONSORED_DIRECT_URL = 'https://uplcm.com/4/12608658';
+export const ADMAVEN_SMARTLINK_URL = 'https://dnotknowhate.com?Of3jJ=1744769';
 
 export function formatPoints(value: number): string {
   return Math.trunc(value).toLocaleString('es-ES');
