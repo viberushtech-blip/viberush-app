@@ -28,10 +28,10 @@ import {
   DEFAULT_CONFIG,
   DEFAULT_FALLBACK_TASKS,
   HistorialPunto,
-  NEW_USER_BONUS_ADS_TARGET,
-  NEW_USER_BONUS_SHORTS_TARGET,
   NEW_USER_BONUS_WINDOW_MS,
+  PIGGY_BANK_PHASES,
   Perfil,
+  RankingEntry,
   Retiro,
   SHORT_REWARD_POINTS,
   ShortDestacado,
@@ -90,6 +90,7 @@ export default function App() {
 
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [submittingWithdraw, setSubmittingWithdraw] = useState(false);
+  const [submittingPiggy, setSubmittingPiggy] = useState(false);
   const [submittingTicket, setSubmittingTicket] = useState(false);
   const [legalDoc, setLegalDoc] = useState<LegalDocType | null>(null);
   const [bonusModalOpen, setBonusModalOpen] = useState(false);
@@ -97,6 +98,8 @@ export default function App() {
   const [localShortsToday, setLocalShortsToday] = useState(0);
   const [bonusAdsVerified, setBonusAdsVerified] = useState(0);
   const [bonusDeadlineMs, setBonusDeadlineMs] = useState(() => Date.now() + NEW_USER_BONUS_WINDOW_MS);
+  const [ranking, setRanking] = useState<RankingEntry[]>([]);
+  const [rankingLoading, setRankingLoading] = useState(false);
 
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<number | undefined>(undefined);
@@ -148,6 +151,7 @@ export default function App() {
         setActiveSecondsToday(0);
         setLocalShortsToday(0);
         setBonusAdsVerified(0);
+        setRanking([]);
         setBonusModalOpen(false);
         setProfileError(null);
         setTab('inicio');
@@ -193,6 +197,30 @@ export default function App() {
       }
     } catch {
       // keep default config
+    }
+  }, []);
+
+  // Load real-time leaderboard via SECURITY DEFINER RPC
+  const loadRanking = useCallback(async () => {
+    if (!supabase) return;
+    setRankingLoading(true);
+    try {
+      const { data, error } = await supabase.rpc('obtener_ranking_usuarios', { p_limit: 50 });
+      if (!error && Array.isArray(data)) {
+        setRanking(
+          data.map((row) => ({
+            posicion: Number(row.posicion) || 0,
+            user_id: String(row.user_id ?? ''),
+            nombre_publico: String(row.nombre_publico ?? 'Jugador***'),
+            puntos: Number(row.puntos) || 0,
+            es_usuario_actual: Boolean(row.es_usuario_actual),
+          }))
+        );
+      }
+    } catch {
+      // ignore ranking fetch errors if migration not applied yet
+    } finally {
+      setRankingLoading(false);
     }
   }, []);
 
@@ -291,10 +319,12 @@ export default function App() {
       if (!shortsRes.error && Array.isArray(shortsRes.data)) {
         setFeaturedShorts(shortsRes.data as ShortDestacado[]);
       }
+
+      void loadRanking();
     } catch {
       setProfileError('Error de conexión con Supabase. Revisa tu conexión e inténtalo de nuevo.');
     }
-  }, [loadConfig]);
+  }, [loadConfig, loadRanking]);
 
   useEffect(() => {
     if (!session?.user.id) return;
@@ -380,6 +410,13 @@ export default function App() {
       )
       .on(
         'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'perfiles' },
+        () => {
+          void loadRanking();
+        }
+      )
+      .on(
+        'postgres_changes',
         { event: '*', schema: 'public', table: 'configuracion' },
         () => {
           void loadConfig();
@@ -418,7 +455,7 @@ export default function App() {
     return () => {
       void client.removeChannel(channel);
     };
-  }, [session?.user.id, loadConfig, loadUserWorkspace]);
+  }, [session?.user.id, loadConfig, loadRanking, loadUserWorkspace]);
 
   // Redeem referral code captured on registration (including after Google OAuth redirect) once profile is ready
   useEffect(() => {
@@ -602,6 +639,14 @@ export default function App() {
     }, 120);
   }, []);
 
+  const handleGoRanking = useCallback(() => {
+    setTab('ganar');
+    window.setTimeout(() => {
+      const el = document.getElementById('ranking-en-vivo');
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 120);
+  }, []);
+
   const handleClaimTimeChest = async (chest: ActiveTimeChest) => {
     if (!supabase || !profile) return;
     setBusyKey(chest.key);
@@ -661,26 +706,93 @@ export default function App() {
     }
   };
 
-  const handleClaimNewUserBonus = async (emailPaypal: string): Promise<boolean> => {
-    if (!supabase || !profile) return false;
-    setSubmittingWithdraw(true);
+  const handleResetPiggyCycle = useCallback(async () => {
+    if (!profile) return;
+    const now = Date.now();
+    const nextIso = new Date(now + NEW_USER_BONUS_WINDOW_MS).toISOString();
+    setBonusDeadlineMs(now + NEW_USER_BONUS_WINDOW_MS);
     try {
-      const { error } = await supabase.rpc('crear_retiro_bono_nuevo', {
-        p_email_paypal: emailPaypal,
-      });
+      localStorage.setItem(`vr_bonus_start_${profile.id}`, String(now));
+    } catch {
+      // ignore storage errors
+    }
+    setProfile((prev) => (prev ? { ...prev, alcancia_expira_at: nextIso } : prev));
+    if (supabase) {
+      try {
+        await supabase
+          .from('perfiles')
+          .update({ alcancia_expira_at: nextIso })
+          .eq('id', profile.id);
+      } catch {
+        // ignore if column migration not applied yet
+      }
+    }
+  }, [profile]);
+
+  const handleClaimPiggyPhase = async (): Promise<boolean> => {
+    if (!supabase || !profile) return false;
+    setSubmittingPiggy(true);
+    try {
+      const { data, error } = await supabase.rpc('reclamar_fase_alcancia');
       if (error) {
-        if (error.message.toLowerCase().includes('crear_retiro_bono_nuevo')) {
-          showToast('Actualiza supabase/schema.sql en Supabase para habilitar el retiro de $1 USD.');
+        if (error.message.toLowerCase().includes('reclamar_fase_alcancia')) {
+          showToast('Actualiza supabase/schema.sql en Supabase para activar la Alcancía de 3 Fases.');
         } else {
           showToast(error.message);
         }
         return false;
       }
-      showToast('¡Retiro de Bono $1.00 USD enviado (Pendiente)!');
+
+      const payload = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
+      const faseCompletada = Number(payload.fase_completada ?? profile.fase_alcancia ?? 1);
+      const puntosAcreditados = Number(
+        payload.puntos_acreditados ??
+          PIGGY_BANK_PHASES.find((p) => p.fase === faseCompletada)?.points ??
+          10000
+      );
+      const nuevaFase = Number(payload.nueva_fase ?? Math.min(4, faseCompletada + 1));
+      const nuevoSaldo = Number(payload.nuevo_saldo ?? profile.puntos + puntosAcreditados);
+      const now = Date.now();
+      const nuevoExpiraIso =
+        typeof payload.alcancia_expira_at === 'string' && payload.alcancia_expira_at
+          ? payload.alcancia_expira_at
+          : new Date(now + NEW_USER_BONUS_WINDOW_MS).toISOString();
+
+      try {
+        localStorage.setItem(`vr_bonus_start_${profile.id}`, String(now));
+      } catch {
+        // ignore storage errors
+      }
+      setBonusDeadlineMs(Date.parse(nuevoExpiraIso) || now + NEW_USER_BONUS_WINDOW_MS);
+
+      setProfile((prev) =>
+        prev
+          ? {
+              ...prev,
+              puntos: nuevoSaldo,
+              fase_alcancia: nuevaFase,
+              alcancia_expira_at: nuevoExpiraIso,
+            }
+          : prev
+      );
+      setHistory((prev) => [
+        {
+          id: `temp-piggy-${now}`,
+          user_id: profile.id,
+          tipo: 'tarea',
+          descripcion: `Alcancía Fase ${faseCompletada} acreditada`,
+          puntos: puntosAcreditados,
+          created_at: new Date().toISOString(),
+        },
+        ...prev,
+      ]);
+      showToast(
+        `¡Fase ${faseCompletada} acreditada! +${formatPoints(puntosAcreditados)} pts a tu saldo`
+      );
       await loadUserWorkspace(profile.id);
       return true;
     } finally {
-      setSubmittingWithdraw(false);
+      setSubmittingPiggy(false);
     }
   };
 
@@ -859,20 +971,22 @@ export default function App() {
   ).length;
   const shortsCountToday = Math.max(historyShortsToday, localShortsToday);
   const bonusAdsWatched = Math.max(historyBonusAdsToday, bonusAdsVerified);
-  const offerwallOrTaskDone = completedTaskKeys.some(
-    (key) => !key.startsWith('cofre_')
-  );
-  const bonusAlreadyClaimed =
-    Boolean(profile.bono_nuevo_reclamado) ||
-    withdrawals.some(
-      (w) =>
-        Number(w.monto_usd) === 1 &&
-        (w.nota_admin ?? '').toLowerCase().includes('bono exclusivo')
-    );
-  const bonusCompletedCount =
-    (shortsCountToday >= NEW_USER_BONUS_SHORTS_TARGET ? 1 : 0) +
-    (bonusAdsWatched >= NEW_USER_BONUS_ADS_TARGET ? 1 : 0) +
-    (referralsCount >= 1 || offerwallOrTaskDone ? 1 : 0);
+  const currentPhaseNumber = Math.min(4, Math.max(1, Number(profile.fase_alcancia ?? 1)));
+  const allPhasesDone = currentPhaseNumber > 3;
+  const activePiggyPhase =
+    PIGGY_BANK_PHASES.find((p) => p.fase === Math.min(3, currentPhaseNumber)) ??
+    PIGGY_BANK_PHASES[0];
+  const parsedExpiry = profile.alcancia_expira_at ? Date.parse(profile.alcancia_expira_at) : NaN;
+  const piggyDeadlineMs =
+    Number.isFinite(parsedExpiry) && parsedExpiry > 0 ? parsedExpiry : bonusDeadlineMs;
+
+  const offersOrReferralsCount =
+    referralsCount + completedTaskKeys.filter((key) => !key.startsWith('cofre_')).length;
+  const bonusCompletedCount = allPhasesDone
+    ? 3
+    : (shortsCountToday >= activePiggyPhase.shortsTarget ? 1 : 0) +
+      (bonusAdsWatched >= activePiggyPhase.adsTarget ? 1 : 0) +
+      (offersOrReferralsCount >= activePiggyPhase.offersOrReferralsTarget ? 1 : 0);
 
   return (
     <div className="min-h-screen bg-[#F5F6F8] text-slate-900 dark:bg-[#0B0D12] dark:text-slate-50 lg:flex">
@@ -997,6 +1111,7 @@ export default function App() {
             onOpenAdmin={() => setTab('admin')}
             onGoEarn={() => setTab('ganar')}
             onGoOfferwall={handleGoOfferwall}
+            onGoRanking={handleGoRanking}
             onGoWithdraw={() => setTab('retirar')}
             onClaimShortReward={handleClaimShortReward}
             onToast={showToast}
@@ -1026,7 +1141,10 @@ export default function App() {
               shortsCountToday={shortsCountToday}
               bonusAdsWatched={bonusAdsWatched}
               bonusCompletedCount={bonusCompletedCount}
-              bonusAlreadyClaimed={bonusAlreadyClaimed}
+              currentPhaseNumber={currentPhaseNumber}
+              activePhaseUsd={activePiggyPhase.usd}
+              ranking={ranking}
+              rankingLoading={rankingLoading}
               busyKey={busyKey}
               onClaimStreak={handleClaimStreak}
               onClaimTimeChest={handleClaimTimeChest}
@@ -1037,6 +1155,7 @@ export default function App() {
               onGoWithdraw={() => setTab('retirar')}
               onOpenNewUserBonus={() => setBonusModalOpen(true)}
               onRefresh={() => void loadUserWorkspace(profile.id)}
+              onRefreshRanking={() => void loadRanking()}
               onToast={showToast}
             />
           )}
@@ -1047,7 +1166,8 @@ export default function App() {
               withdrawals={withdrawals}
               submitting={submittingWithdraw}
               bonusCompletedCount={bonusCompletedCount}
-              bonusAlreadyClaimed={bonusAlreadyClaimed}
+              currentPhaseNumber={currentPhaseNumber}
+              activePhaseUsd={activePiggyPhase.usd}
               onOpenNewUserBonus={() => setBonusModalOpen(true)}
               onSubmitWithdrawal={handleSubmitWithdrawal}
             />
@@ -1145,23 +1265,23 @@ export default function App() {
         />
       )}
 
-      {/* Exclusive $1 USD New User Bonus modal */}
+      {/* Progressive 3-phase Piggy Bank modal */}
       {bonusModalOpen && (
         <NewUserBonusModal
           profile={profile}
-          deadlineMs={bonusDeadlineMs}
+          currentPhaseNumber={currentPhaseNumber}
+          deadlineMs={piggyDeadlineMs}
           shortsCountToday={shortsCountToday}
           bonusAdsWatched={bonusAdsWatched}
-          referralsCount={referralsCount}
-          offerwallOrTaskDone={offerwallOrTaskDone}
-          alreadyClaimed={bonusAlreadyClaimed}
-          submitting={submittingWithdraw}
+          offersOrReferralsCount={offersOrReferralsCount}
+          submitting={submittingPiggy}
           onClose={() => setBonusModalOpen(false)}
           onGoShorts={() => setTab('inicio')}
           onGoOfferwall={handleGoOfferwall}
           onGoInvite={handleGoInvite}
           onVerifyBonusAd={handleVerifyBonusAd}
-          onClaimBonusWithdrawal={handleClaimNewUserBonus}
+          onResetCycle={handleResetPiggyCycle}
+          onClaimPiggyPhase={handleClaimPiggyPhase}
         />
       )}
 

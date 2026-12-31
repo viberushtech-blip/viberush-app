@@ -121,9 +121,10 @@ export function TreasureChestSvg({ state, className = 'h-12 w-12' }: TreasureChe
 
 interface PiggyBankSvgProps {
   className?: string;
+  label?: string;
 }
 
-export function PiggyBankSvg({ className = 'h-36 w-44' }: PiggyBankSvgProps) {
+export function PiggyBankSvg({ className = 'h-36 w-44', label = '$1' }: PiggyBankSvgProps) {
   return (
     <svg viewBox="0 0 220 156" fill="none" className={className} aria-hidden="true">
       <defs>
@@ -236,7 +237,7 @@ export function PiggyBankSvg({ className = 'h-36 w-44' }: PiggyBankSvgProps) {
       <circle cx="139" cy="70" r="4.5" fill="#1E1B4B" />
       <circle cx="140.5" cy="68.5" r="1.6" fill="#FFFFFF" />
 
-      {/* Central "$1" badge */}
+      {/* Central dynamic badge ($1 / $3 / $5) */}
       <circle cx="107" cy="86" r="21" fill="url(#vr-pg-badge)" stroke="#FEF08A" strokeWidth="3" />
       <text
         x="107"
@@ -247,7 +248,7 @@ export function PiggyBankSvg({ className = 'h-36 w-44' }: PiggyBankSvgProps) {
         fontWeight="800"
         fontFamily="JetBrains Mono, monospace"
       >
-        $1
+        {label}
       </text>
     </svg>
   );

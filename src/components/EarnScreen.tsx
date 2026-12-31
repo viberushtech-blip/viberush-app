@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { AdsterraNativeBanner } from './AdsterraNativeBanner';
+import { LeaderboardSection } from './LeaderboardSection';
 import { CoinIcon, TreasureChestSvg } from './RewardArtwork';
 import { ProfileVerifyModal, SurveyModal } from './TaskSurveyModal';
 import { safeHttpUrl, safeHttpsUrl } from '../lib/supabase';
@@ -32,6 +33,7 @@ import {
   DEFAULT_TIMEWALL_OID,
   Perfil,
   REFERRAL_REWARD_POINTS,
+  RankingEntry,
   SPONSORED_DIRECT_URL,
   STREAK_MULTIPLIERS,
   STREAK_REWARDS,
@@ -56,7 +58,10 @@ interface EarnScreenProps {
   shortsCountToday: number;
   bonusAdsWatched: number;
   bonusCompletedCount: number;
-  bonusAlreadyClaimed: boolean;
+  currentPhaseNumber: number;
+  activePhaseUsd: number;
+  ranking: RankingEntry[];
+  rankingLoading: boolean;
   busyKey: string | null;
   onClaimStreak: (multiplier?: 1 | 2) => Promise<void>;
   onClaimTimeChest: (chest: ActiveTimeChest) => Promise<void>;
@@ -67,6 +72,7 @@ interface EarnScreenProps {
   onGoWithdraw: () => void;
   onOpenNewUserBonus: () => void;
   onRefresh: () => void;
+  onRefreshRanking: () => void;
   onToast: (msg: string) => void;
 }
 
@@ -104,7 +110,10 @@ export function EarnScreen({
   referralsCount,
   activeSecondsToday,
   bonusCompletedCount,
-  bonusAlreadyClaimed,
+  currentPhaseNumber,
+  activePhaseUsd,
+  ranking,
+  rankingLoading,
   busyKey,
   onClaimStreak,
   onClaimTimeChest,
@@ -115,6 +124,7 @@ export function EarnScreen({
   onGoWithdraw,
   onOpenNewUserBonus,
   onRefresh,
+  onRefreshRanking,
   onToast,
 }: EarnScreenProps) {
   const [referralInput, setReferralInput] = useState('');
@@ -480,11 +490,11 @@ export function EarnScreen({
           <span className="relative flex h-14 w-14 items-center justify-center overflow-visible rounded-full bg-gradient-to-br from-[#6366F1] via-[#8B5CF6] to-[#EC4899] text-white shadow-md shadow-violet-500/30 transition-transform group-hover:scale-105 sm:h-16 sm:w-16">
             <Gift className="h-6 w-6" />
             <span className="absolute -bottom-1.5 rounded-full bg-[#E11D48] px-2 py-0.5 font-mono text-[10px] font-extrabold leading-none text-white ring-2 ring-[#F5F6F8] dark:ring-[#0B0D12]">
-              {bonusAlreadyClaimed ? 'Listo' : `$1 · ${bonusCompletedCount}/3`}
+              {currentPhaseNumber > 3 ? 'Listo' : `$${activePhaseUsd} · ${bonusCompletedCount}/3`}
             </span>
           </span>
           <span className="mt-0.5 text-center text-[11px] font-extrabold leading-tight text-[#E11D48] dark:text-rose-400 sm:text-xs">
-            Bono $1 Nuevo
+            {currentPhaseNumber > 3 ? 'Alcancía' : `Alcancía $${activePhaseUsd}`}
           </span>
         </button>
       </nav>
@@ -1154,7 +1164,15 @@ export function EarnScreen({
         </div>
       </section>
 
-      {/* 6. INVITA Y GANA */}
+      {/* 6. RANKING DE GANADORES EN VIVO */}
+      <LeaderboardSection
+        entries={ranking}
+        profile={profile}
+        loading={rankingLoading}
+        onRefresh={onRefreshRanking}
+      />
+
+      {/* 7. INVITA Y GANA */}
       <section
         id="invita-gana"
         className="scroll-mt-24 rounded-3xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#131720] sm:p-6"
@@ -1170,7 +1188,7 @@ export function EarnScreen({
               <span className="font-mono font-semibold text-slate-900 dark:text-white">
                 +{REFERRAL_REWARD_POINTS} pts
               </span>{' '}
-              al registrarse y te ayuda a desbloquear el Bono de $1.00 USD.
+              al registrarse y te ayuda a desbloquear la Alcancía de Recompensas.
             </p>
           </div>
 

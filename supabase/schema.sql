@@ -55,11 +55,19 @@ create table if not exists public.perfiles (
   racha_dias integer not null default 0 check (racha_dias >= 0),
   ultimo_checkin date,
   bono_nuevo_reclamado boolean not null default false,
+  fase_alcancia integer not null default 1 check (fase_alcancia between 1 and 4),
+  alcancia_expira_at timestamptz not null default (now() + interval '24 hours'),
   created_at timestamptz not null default now()
 );
 
 alter table public.perfiles
   add column if not exists bono_nuevo_reclamado boolean not null default false;
+
+alter table public.perfiles
+  add column if not exists fase_alcancia integer not null default 1 check (fase_alcancia between 1 and 4);
+
+alter table public.perfiles
+  add column if not exists alcancia_expira_at timestamptz not null default (now() + interval '24 hours');
 
 -- Función auxiliar para validar rol admin sin recursión RLS
 create or replace function public.is_admin()
@@ -587,6 +595,112 @@ begin
 
   return v_reward;
 end;
+$$;
+
+-- Reclamar fase de Alcancía Progresiva ($1 -> $3 -> $5) acreditando directo al saldo
+create or replace function public.reclamar_fase_alcancia()
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_perfil public.perfiles;
+  v_fase integer;
+  v_reward integer;
+  v_usd numeric(10, 2);
+  v_next_fase integer;
+  v_next_expira timestamptz := now() + interval '24 hours';
+begin
+  if v_uid is null then
+    raise exception 'Debes iniciar sesión';
+  end if;
+
+  select * into v_perfil from public.perfiles where id = v_uid for update;
+  if v_perfil.bloqueado then
+    raise exception 'Tu cuenta se encuentra bloqueada';
+  end if;
+
+  v_fase := coalesce(v_perfil.fase_alcancia, 1);
+  if v_fase > 3 then
+    raise exception 'Ya completaste las 3 fases de la Alcancía';
+  end if;
+
+  case v_fase
+    when 1 then v_usd := 1.00; v_reward := 10000;
+    when 2 then v_usd := 3.00; v_reward := 30000;
+    when 3 then v_usd := 5.00; v_reward := 50000;
+    else raise exception 'Fase de alcancía inválida';
+  end case;
+
+  v_next_fase := v_fase + 1;
+
+  update public.perfiles
+  set
+    puntos = puntos + v_reward,
+    fase_alcancia = v_next_fase,
+    alcancia_expira_at = v_next_expira
+  where id = v_uid;
+
+  insert into public.historial_puntos (user_id, tipo, descripcion, puntos)
+  values (
+    v_uid,
+    'tarea',
+    'Alcancía Fase ' || v_fase || ' ($' || v_usd || ' USD acreditados al saldo)',
+    v_reward
+  );
+
+  return jsonb_build_object(
+    'fase_completada', v_fase,
+    'puntos', v_reward,
+    'usd', v_usd,
+    'siguiente_fase', v_next_fase,
+    'alcancia_expira_at', v_next_expira
+  );
+end;
+$$;
+
+-- Obtener Ranking de Usuarios en Tiempo Real con nombres ocultos parcialmente por privacidad
+create or replace function public.obtener_ranking_usuarios(p_limit integer default 50)
+returns table (
+  posicion bigint,
+  user_id uuid,
+  nombre_publico text,
+  puntos integer,
+  es_usuario_actual boolean
+)
+language sql
+security definer
+stable
+set search_path = public
+as $$
+  with ranked as (
+    select
+      row_number() over (order by p.puntos desc, p.created_at asc) as pos,
+      p.id,
+      case
+        when position(' ' in trim(p.nombre)) > 0 then
+          split_part(trim(p.nombre), ' ', 1) || ' ' || left(split_part(trim(p.nombre), ' ', 2), 1) || '***'
+        when length(trim(p.nombre)) > 3 then
+          left(trim(p.nombre), 3) || '***'
+        else
+          'Jugador***'
+      end as masked_name,
+      p.puntos
+    from public.perfiles p
+    where p.bloqueado = false
+  )
+  select
+    r.pos as posicion,
+    r.id as user_id,
+    r.masked_name as nombre_publico,
+    r.puntos,
+    (r.id = auth.uid()) as es_usuario_actual
+  from ranked r
+  where r.pos <= greatest(1, least(coalesce(p_limit, 50), 100))
+     or r.id = auth.uid()
+  order by r.pos asc;
 $$;
 
 -- Canjear código de referido (+500 pts para ambos)

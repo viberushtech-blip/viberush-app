@@ -92,7 +92,17 @@ export interface Perfil {
   racha_dias: number;
   ultimo_checkin: string | null;
   bono_nuevo_reclamado?: boolean;
+  fase_alcancia?: number | null;
+  alcancia_expira_at?: string | null;
   created_at?: string;
+}
+
+export interface RankingEntry {
+  posicion: number;
+  user_id: string;
+  nombre_publico: string;
+  puntos: number;
+  es_usuario_actual?: boolean;
 }
 
 export interface HistorialPunto {
@@ -157,9 +167,24 @@ export const COINS_PER_USD = 10000;
 export const PAYPAL_WITHDRAW_AMOUNTS = [5, 10, 25, 50, 100] as const;
 
 export const NEW_USER_BONUS_USD = 1;
-export const NEW_USER_BONUS_SHORTS_TARGET = 10;
-export const NEW_USER_BONUS_ADS_TARGET = 3;
+export const NEW_USER_BONUS_SHORTS_TARGET = 15;
+export const NEW_USER_BONUS_ADS_TARGET = 5;
 export const NEW_USER_BONUS_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+export interface PiggyBankPhase {
+  fase: 1 | 2 | 3;
+  usd: number;
+  points: number;
+  shortsTarget: number;
+  adsTarget: number;
+  offersOrReferralsTarget: number;
+}
+
+export const PIGGY_BANK_PHASES: PiggyBankPhase[] = [
+  { fase: 1, usd: 1, points: 10000, shortsTarget: 15, adsTarget: 5, offersOrReferralsTarget: 1 },
+  { fase: 2, usd: 3, points: 30000, shortsTarget: 30, adsTarget: 12, offersOrReferralsTarget: 2 },
+  { fase: 3, usd: 5, points: 50000, shortsTarget: 50, adsTarget: 25, offersOrReferralsTarget: 5 },
+];
 
 export interface ActiveTimeChest {
   nivel: 1 | 2 | 3 | 4 | 5;

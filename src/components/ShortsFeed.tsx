@@ -15,6 +15,7 @@ import {
   Shield,
   Sparkles,
   Sun,
+  Trophy,
   Wallet,
   X,
 } from 'lucide-react';
@@ -94,6 +95,7 @@ interface ShortsFeedProps {
   onOpenAdmin: () => void;
   onGoEarn: () => void;
   onGoOfferwall: () => void;
+  onGoRanking: () => void;
   onGoWithdraw: () => void;
   onClaimShortReward: (videoId: string, title: string, multiplier?: 1 | 2) => Promise<boolean>;
   onToast: (msg: string) => void;
@@ -111,6 +113,7 @@ export function ShortsFeed({
   onOpenAdmin,
   onGoEarn,
   onGoOfferwall,
+  onGoRanking,
   onGoWithdraw,
   onClaimShortReward,
   onToast,
@@ -569,13 +572,24 @@ export function ShortsFeed({
                 : `Recompensas hoy: ${adsWatchedToday}/${dailyLimit} · +${SHORT_REWARD_POINTS} pts c/u`}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onGoEarn}
-            className="shrink-0 rounded-lg bg-rose-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-rose-700"
-          >
-            Más tareas
-          </button>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={onGoRanking}
+              aria-label="Ver Ranking en Vivo"
+              className="flex shrink-0 items-center gap-1 rounded-lg border border-amber-400/35 bg-amber-500/15 px-2.5 py-1 text-[11px] font-semibold text-amber-300 hover:bg-amber-500/25"
+            >
+              <Trophy className="h-3 w-3" />
+              Ranking
+            </button>
+            <button
+              type="button"
+              onClick={onGoEarn}
+              className="shrink-0 rounded-lg bg-rose-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-rose-700"
+            >
+              Más tareas
+            </button>
+          </div>
         </div>
       </header>
 
@@ -855,6 +869,14 @@ export function ShortsFeed({
                 Retirar
               </button>
             </div>
+            <button
+              type="button"
+              onClick={onGoRanking}
+              className="mt-2 flex h-9 w-full items-center justify-center gap-1.5 rounded-xl border border-amber-400/25 bg-amber-500/10 text-xs font-semibold text-amber-300 transition-colors hover:bg-amber-500/20"
+            >
+              <Trophy className="h-3.5 w-3.5" />
+              Ranking de Ganadores en Vivo
+            </button>
           </div>
 
           {/* Policy-compliant Sponsored Banner Slot strictly OUTSIDE the video frame */}

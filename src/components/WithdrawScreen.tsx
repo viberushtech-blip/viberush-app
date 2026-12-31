@@ -11,7 +11,6 @@ import {
 import { CoinIcon } from './RewardArtwork';
 import {
   COINS_PER_USD,
-  NEW_USER_BONUS_USD,
   PAYPAL_LOGO_SRC,
   PAYPAL_WITHDRAW_AMOUNTS,
   Perfil,
@@ -26,7 +25,8 @@ interface WithdrawScreenProps {
   withdrawals: Retiro[];
   submitting: boolean;
   bonusCompletedCount: number;
-  bonusAlreadyClaimed: boolean;
+  currentPhaseNumber: number;
+  activePhaseUsd: number;
   onOpenNewUserBonus: () => void;
   onSubmitWithdrawal: (emailPaypal: string, montoUsd: number) => Promise<boolean>;
 }
@@ -51,10 +51,12 @@ export function WithdrawScreen({
   withdrawals,
   submitting,
   bonusCompletedCount,
-  bonusAlreadyClaimed,
+  currentPhaseNumber,
+  activePhaseUsd,
   onOpenNewUserBonus,
   onSubmitWithdrawal,
 }: WithdrawScreenProps) {
+  const allPhasesDone = currentPhaseNumber > 3;
   const usdBalance = pointsToUsd(profile.puntos, COINS_PER_USD);
   const [emailPaypal, setEmailPaypal] = useState(profile.email ?? '');
   const [selectedAmount, setSelectedAmount] = useState<number>(PAYPAL_WITHDRAW_AMOUNTS[0]);
@@ -158,28 +160,30 @@ export function WithdrawScreen({
               </span>
               <div className="min-w-0">
                 <p className="text-sm font-extrabold text-slate-900 dark:text-white">
-                  Bono Exclusivo ${formatUsd(NEW_USER_BONUS_USD)} USD (Nuevos Usuarios)
+                  {allPhasesDone
+                    ? 'Alcancía Progresiva ($9.00 USD completados)'
+                    : `Alcancía Progresiva · Fase ${currentPhaseNumber}: $${formatUsd(activePhaseUsd)} USD`}
                 </p>
                 <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
-                  {bonusAlreadyClaimed
-                    ? 'Ya solicitaste este retiro especial.'
+                  {allPhasesDone
+                    ? 'Ya acreditaste las 3 fases a tu saldo.'
                     : bonusCompletedCount === 3
-                      ? 'Listo para desbloquear y retirar a PayPal.'
-                      : `Completa los 3 requisitos (${bonusCompletedCount}/3) para desbloquear este retiro.`}
+                      ? `Lista para acreditar +${formatPoints(activePhaseUsd * COINS_PER_USD)} pts directo a tu saldo.`
+                      : `Completa los 3 requisitos (${bonusCompletedCount}/3) para sumar +${formatPoints(activePhaseUsd * COINS_PER_USD)} pts directo a tu saldo.`}
                 </p>
               </div>
             </div>
 
             <span
               className={`shrink-0 whitespace-nowrap rounded-xl px-3.5 py-2 font-mono text-xs font-extrabold tabular-nums ${
-                bonusAlreadyClaimed
+                allPhasesDone
                   ? 'bg-emerald-600/15 text-emerald-700 dark:text-emerald-300'
                   : bonusCompletedCount === 3
                     ? 'bg-emerald-600 text-white'
                     : 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
               }`}
             >
-              {bonusAlreadyClaimed ? 'Listo' : `${bonusCompletedCount}/3`}
+              {allPhasesDone ? 'Listo' : `${bonusCompletedCount}/3`}
             </span>
           </button>
 
