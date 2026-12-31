@@ -183,6 +183,12 @@ export default function App() {
             typeof data.timewall_oid === 'string' && data.timewall_oid.trim()
               ? data.timewall_oid.trim()
               : null,
+          bitlabs_token:
+            typeof data.bitlabs_token === 'string' && data.bitlabs_token.trim()
+              ? data.bitlabs_token.trim()
+              : null,
+          mostrar_bitlabs: Boolean(data.mostrar_bitlabs),
+          mostrar_timewall: Boolean(data.mostrar_timewall),
         });
       }
     } catch {

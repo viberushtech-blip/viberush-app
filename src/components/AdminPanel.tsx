@@ -20,6 +20,7 @@ import { AdminTasksTab } from './AdminTasksTab';
 import { supabase } from '../lib/supabase';
 import {
   AppConfig,
+  DEFAULT_BITLABS_TOKEN,
   DEFAULT_TIMEWALL_OID,
   Perfil,
   Retiro,
@@ -74,6 +75,11 @@ export function AdminPanel({
   const [timewallOidInput, setTimewallOidInput] = useState(
     config.timewall_oid ?? DEFAULT_TIMEWALL_OID
   );
+  const [bitlabsTokenInput, setBitlabsTokenInput] = useState(
+    config.bitlabs_token ?? DEFAULT_BITLABS_TOKEN
+  );
+  const [mostrarBitlabs, setMostrarBitlabs] = useState(Boolean(config.mostrar_bitlabs));
+  const [mostrarTimewall, setMostrarTimewall] = useState(Boolean(config.mostrar_timewall));
   const [savingConfig, setSavingConfig] = useState(false);
 
   useEffect(() => {
@@ -81,6 +87,9 @@ export function AdminPanel({
     setRateInput(String(config.puntos_por_usd));
     setAdLimitInput(String(config.limite_anuncios_diario));
     setTimewallOidInput(config.timewall_oid ?? DEFAULT_TIMEWALL_OID);
+    setBitlabsTokenInput(config.bitlabs_token ?? DEFAULT_BITLABS_TOKEN);
+    setMostrarBitlabs(Boolean(config.mostrar_bitlabs));
+    setMostrarTimewall(Boolean(config.mostrar_timewall));
   }, [config]);
 
   const loadAll = useCallback(async () => {
@@ -217,6 +226,7 @@ export function AdminPanel({
     const rate = Math.floor(Number(rateInput));
     const adLimit = Math.floor(Number(adLimitInput));
     const cleanOid = timewallOidInput.trim();
+    const cleanBitlabsToken = bitlabsTokenInput.trim();
     if (!Number.isFinite(minUsd) || minUsd < 0.5) {
       onToast('El mínimo de retiro debe ser al menos $0.50 USD');
       return;
@@ -233,6 +243,10 @@ export function AdminPanel({
       onToast('El TimeWall Placement ID solo puede contener letras, números, guiones o guión bajo');
       return;
     }
+    if (cleanBitlabsToken && !/^[a-zA-Z0-9-]{8,64}$/.test(cleanBitlabsToken)) {
+      onToast('El BitLabs App Token solo puede contener letras, números y guiones');
+      return;
+    }
     setSavingConfig(true);
     try {
       const { data, error } = await supabase
@@ -242,6 +256,9 @@ export function AdminPanel({
           puntos_por_usd: rate,
           limite_anuncios_diario: adLimit,
           timewall_oid: cleanOid || null,
+          bitlabs_token: cleanBitlabsToken || null,
+          mostrar_bitlabs: mostrarBitlabs,
+          mostrar_timewall: mostrarTimewall,
           updated_at: new Date().toISOString(),
         })
         .eq('id', 1)
@@ -250,7 +267,7 @@ export function AdminPanel({
       if (error || !data) {
         onToast(
           error?.message ??
-            'No se pudo guardar la configuración. Ejecuta supabase/schema.sql para agregar la columna timewall_oid.'
+            'No se pudo guardar la configuración. Ejecuta supabase/schema.sql para agregar las columnas nuevas.'
         );
         return;
       }
@@ -261,10 +278,70 @@ export function AdminPanel({
         limite_anuncios_diario: Number(data.limite_anuncios_diario ?? adLimit),
         youtube_api_key: data.youtube_api_key ?? config.youtube_api_key ?? null,
         timewall_oid: data.timewall_oid ?? null,
+        bitlabs_token: data.bitlabs_token ?? null,
+        mostrar_bitlabs: Boolean(data.mostrar_bitlabs),
+        mostrar_timewall: Boolean(data.mostrar_timewall),
       });
       onToast('Configuración guardada');
     } finally {
       setSavingConfig(false);
+    }
+  };
+
+  const handleToggleWall = async (field: 'mostrar_bitlabs' | 'mostrar_timewall') => {
+    if (!supabase) return;
+    const nextValue = field === 'mostrar_bitlabs' ? !mostrarBitlabs : !mostrarTimewall;
+    if (field === 'mostrar_bitlabs') {
+      setMostrarBitlabs(nextValue);
+    } else {
+      setMostrarTimewall(nextValue);
+    }
+    setBusyId(`toggle-${field}`);
+    try {
+      const { data, error } = await supabase
+        .from('configuracion')
+        .update({
+          [field]: nextValue,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', 1)
+        .select('*')
+        .single();
+      if (error || !data) {
+        // Revert optimistic state on error
+        if (field === 'mostrar_bitlabs') {
+          setMostrarBitlabs(!nextValue);
+        } else {
+          setMostrarTimewall(!nextValue);
+        }
+        onToast(
+          error?.message ??
+            'Ejecuta supabase/schema.sql en Supabase para agregar mostrar_bitlabs y mostrar_timewall.'
+        );
+        return;
+      }
+      onConfigUpdated({
+        id: 1,
+        minimo_retiro_usd: Number(data.minimo_retiro_usd),
+        puntos_por_usd: Number(data.puntos_por_usd),
+        limite_anuncios_diario: Number(data.limite_anuncios_diario ?? config.limite_anuncios_diario),
+        youtube_api_key: data.youtube_api_key ?? config.youtube_api_key ?? null,
+        timewall_oid: data.timewall_oid ?? null,
+        bitlabs_token: data.bitlabs_token ?? null,
+        mostrar_bitlabs: Boolean(data.mostrar_bitlabs),
+        mostrar_timewall: Boolean(data.mostrar_timewall),
+      });
+      onToast(
+        field === 'mostrar_bitlabs'
+          ? nextValue
+            ? 'Muro BitLabs visible para usuarios'
+            : 'Muro BitLabs oculto para usuarios'
+          : nextValue
+            ? 'Muro TimeWall visible para usuarios'
+            : 'Muro TimeWall oculto para usuarios'
+      );
+    } finally {
+      setBusyId(null);
     }
   };
 
@@ -692,6 +769,96 @@ export function AdminPanel({
               />
             </div>
 
+            {/* Visibilidad de Muros de Ofertas (un solo clic) */}
+            <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-900/50">
+              <div>
+                <p className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                  Visibilidad de Muros en la pestaña Ganar
+                </p>
+                <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                  Mantén apagado cualquier muro cuya cuenta siga en revisión.
+                </p>
+              </div>
+
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-slate-900 dark:text-white">
+                    Mostrar Muro BitLabs
+                  </p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {mostrarBitlabs ? 'Visible para usuarios' : 'Oculto (en espera de aprobación)'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={mostrarBitlabs}
+                  aria-label="Mostrar Muro BitLabs"
+                  disabled={busyId === 'toggle-mostrar_bitlabs'}
+                  onClick={() => void handleToggleWall('mostrar_bitlabs')}
+                  className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full transition-colors disabled:opacity-60 ${
+                    mostrarBitlabs ? 'bg-indigo-600' : 'bg-slate-300 dark:bg-slate-700'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-5 w-5 rounded-full bg-white shadow transition-transform ${
+                      mostrarBitlabs ? 'translate-x-6' : 'translate-x-1'
+                    }`}
+                  />
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between gap-3 border-t border-slate-200/70 pt-3 dark:border-slate-800">
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-slate-900 dark:text-white">
+                    Mostrar Muro TimeWall
+                  </p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {mostrarTimewall ? 'Visible para usuarios' : 'Oculto (en espera de aprobación)'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={mostrarTimewall}
+                  aria-label="Mostrar Muro TimeWall"
+                  disabled={busyId === 'toggle-mostrar_timewall'}
+                  onClick={() => void handleToggleWall('mostrar_timewall')}
+                  className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full transition-colors disabled:opacity-60 ${
+                    mostrarTimewall ? 'bg-emerald-600' : 'bg-slate-300 dark:bg-slate-700'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-5 w-5 rounded-full bg-white shadow transition-transform ${
+                      mostrarTimewall ? 'translate-x-6' : 'translate-x-1'
+                    }`}
+                  />
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="cfg-bitlabs-token"
+                className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
+              >
+                BitLabs App Token
+              </label>
+              <input
+                id="cfg-bitlabs-token"
+                type="text"
+                value={bitlabsTokenInput}
+                onChange={(e) => setBitlabsTokenInput(e.target.value)}
+                placeholder={DEFAULT_BITLABS_TOKEN}
+                autoComplete="off"
+                className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 font-mono text-sm text-slate-900 outline-none focus:border-rose-500 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+              />
+              <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+                Por defecto: <code className="font-mono break-all">{DEFAULT_BITLABS_TOKEN}</code>. Se usa en
+                la pestaña BitLabs del Muro de Ofertas en Ganar.
+              </p>
+            </div>
+
             <div>
               <label
                 htmlFor="cfg-timewall-oid"
@@ -710,7 +877,7 @@ export function AdminPanel({
               />
               <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
                 Por defecto: <code className="font-mono">{DEFAULT_TIMEWALL_OID}</code>. Se usa en
-                el muro integrado de la pestaña Ganar.
+                la pestaña TimeWall del Muro de Ofertas en Ganar.
               </p>
             </div>
 

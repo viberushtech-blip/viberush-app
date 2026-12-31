@@ -24,6 +24,15 @@ alter table public.configuracion
 alter table public.configuracion
   add column if not exists timewall_oid text;
 
+alter table public.configuracion
+  add column if not exists bitlabs_token text;
+
+alter table public.configuracion
+  add column if not exists mostrar_bitlabs boolean not null default false;
+
+alter table public.configuracion
+  add column if not exists mostrar_timewall boolean not null default false;
+
 insert into public.configuracion (id, minimo_retiro_usd, puntos_por_usd, limite_anuncios_diario)
 values (1, 5.00, 10000, 10)
 on conflict (id) do nothing;

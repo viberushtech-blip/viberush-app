@@ -24,6 +24,9 @@ export interface AppConfig {
   limite_anuncios_diario: number;
   youtube_api_key?: string | null;
   timewall_oid?: string | null;
+  bitlabs_token?: string | null;
+  mostrar_bitlabs?: boolean;
+  mostrar_timewall?: boolean;
 }
 
 export type ShortCategoryId =
@@ -149,6 +152,7 @@ export const SHORT_CATEGORIES: ShortCategoryDef[] = [
 ];
 
 export const DEFAULT_TIMEWALL_OID = 'ad0818ba7fba9b13';
+export const DEFAULT_BITLABS_TOKEN = '87875a6a-de40-45c0-abdc-4d0a37538203';
 export const COINS_PER_USD = 10000;
 export const PAYPAL_WITHDRAW_AMOUNTS = [5, 10, 25, 50, 100] as const;
 
@@ -180,6 +184,9 @@ export const DEFAULT_CONFIG: AppConfig = {
   limite_anuncios_diario: 10,
   youtube_api_key: null,
   timewall_oid: null,
+  bitlabs_token: null,
+  mostrar_bitlabs: false,
+  mostrar_timewall: false,
 };
 
 export const SUPPORT_EMAIL = 'soporte.viberush@gmail.com';

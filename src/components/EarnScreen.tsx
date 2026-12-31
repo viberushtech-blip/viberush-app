@@ -28,6 +28,7 @@ import {
   ActiveTimeChest,
   AppConfig,
   COINS_PER_USD,
+  DEFAULT_BITLABS_TOKEN,
   DEFAULT_TIMEWALL_OID,
   Perfil,
   REFERRAL_REWARD_POINTS,
@@ -139,8 +140,10 @@ export function EarnScreen({
   const [activeSurveyTask, setActiveSurveyTask] = useState<Tarea | null>(null);
   const [activeProfileTask, setActiveProfileTask] = useState<Tarea | null>(null);
 
+  // Primary Offerwall selector (BitLabs vs TimeWall)
+  const [primaryWallTab, setPrimaryWallTab] = useState<'bitlabs' | 'timewall'>('bitlabs');
   // Secondary Offerwall selector
-  const [offerwallProvider, setOfferwallProvider] = useState<'bitlabs' | 'adgate' | 'custom'>('bitlabs');
+  const [offerwallProvider, setOfferwallProvider] = useState<'adgate' | 'custom'>('adgate');
   const [customOfferwallInput, setCustomOfferwallInput] = useState('');
   const [activeOfferwallUrl, setActiveOfferwallUrl] = useState<string>(ENV_OFFERWALL_URL);
 
@@ -188,6 +191,31 @@ export function EarnScreen({
     url.searchParams.set('uid', profile.id);
     return url.toString();
   }, [timewallOid, profile.id]);
+
+  const bitlabsToken = useMemo(() => {
+    const raw = (config.bitlabs_token ?? '').trim();
+    return /^[a-zA-Z0-9-]{8,64}$/.test(raw) ? raw : DEFAULT_BITLABS_TOKEN;
+  }, [config.bitlabs_token]);
+
+  const bitlabsUrl = useMemo(() => {
+    const url = new URL('https://web.bitlabs.ai/');
+    url.searchParams.set('uid', profile.id);
+    url.searchParams.set('token', bitlabsToken);
+    return url.toString();
+  }, [profile.id, bitlabsToken]);
+
+  const showBitlabs = Boolean(config.mostrar_bitlabs);
+  const showTimewall = Boolean(config.mostrar_timewall);
+  const anyPrimaryWallVisible = showBitlabs || showTimewall;
+  const effectivePrimaryWall: 'bitlabs' | 'timewall' =
+    primaryWallTab === 'bitlabs' && showBitlabs
+      ? 'bitlabs'
+      : primaryWallTab === 'timewall' && showTimewall
+        ? 'timewall'
+        : showBitlabs
+          ? 'bitlabs'
+          : 'timewall';
+  const activePrimaryWallUrl = effectivePrimaryWall === 'bitlabs' ? bitlabsUrl : timewallUrl;
 
   const offerwallSrc = useMemo(() => {
     const validBase = safeHttpsUrl(activeOfferwallUrl);
@@ -934,61 +962,132 @@ export function EarnScreen({
       {/* Banner Nativo de Adsterra (estrictamente fuera del reproductor Shorts) */}
       <AdsterraNativeBanner />
 
-      {/* Muro de Ofertas y Juegos Integrado (TimeWall) */}
+      {/* Muro de Ofertas Integrado: Selector BitLabs / TimeWall controlado por Admin */}
       <section className="space-y-4">
         <div
           id="muro-ofertas"
-          className="scroll-mt-24 overflow-hidden rounded-3xl border border-emerald-200 bg-white shadow-sm dark:border-emerald-900/60 dark:bg-[#131720]"
+          className="scroll-mt-24 overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-[#131720]"
         >
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-emerald-200/80 bg-gradient-to-r from-emerald-50 to-teal-50 px-5 py-4 dark:border-emerald-900/50 dark:from-emerald-950/50 dark:to-teal-950/30">
-            <div className="flex items-start gap-3">
-              <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-sm">
-                <TrendingUp className="h-5 w-5" />
+          {!anyPrimaryWallVisible ? (
+            <div className="p-6 text-center sm:p-8">
+              <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+                <Clock className="h-6 w-6" />
               </span>
-              <div>
-                <h3 className="text-base font-extrabold text-emerald-950 dark:text-emerald-100">
-                  Juega y Gana Puntos (Muro de Ofertas)
-                </h3>
-                <p className="mt-0.5 text-xs text-emerald-800/85 dark:text-emerald-300/85">
-                  Completa juegos, ofertas y encuestas de{' '}
-                  <span className="font-mono font-bold">+1,000 a +50,000 monedas</span> con TimeWall.
-                </p>
-              </div>
+              <h3 className="mt-3 text-base font-extrabold text-slate-900 dark:text-white">
+                Muros de Ofertas y Encuestas en preparación
+              </h3>
+              <p className="mx-auto mt-1.5 max-w-md text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                Estamos finalizando la activación de BitLabs y TimeWall para ofrecerte campañas
+                verificadas. Mientras tanto, sigue sumando monedas con Videos Shorts, Cofres de
+                Tiempo Activo, Bono Diario y Tareas de Principiante.
+              </p>
             </div>
+          ) : (
+            <>
+              <div className="border-b border-slate-200 bg-gradient-to-r from-indigo-50/80 via-white to-emerald-50/80 px-5 py-4 dark:border-slate-800 dark:from-indigo-950/35 dark:via-[#131720] dark:to-emerald-950/30">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-start gap-3">
+                    <span
+                      className={`mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white shadow-sm transition-colors ${
+                        effectivePrimaryWall === 'bitlabs' ? 'bg-indigo-600' : 'bg-emerald-600'
+                      }`}
+                    >
+                      <TrendingUp className="h-5 w-5" />
+                    </span>
+                    <div>
+                      <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
+                        {effectivePrimaryWall === 'bitlabs'
+                          ? 'Encuestas y Ofertas (BitLabs)'
+                          : 'Juegos y Tareas (TimeWall)'}
+                      </h3>
+                      <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
+                        {effectivePrimaryWall === 'bitlabs'
+                          ? 'Completa encuestas y ofertas verificadas en BitLabs para sumar monedas rápido.'
+                          : 'Completa juegos, ofertas y tareas de +1,000 a +50,000 monedas con TimeWall.'}
+                      </p>
+                    </div>
+                  </div>
 
-            <a
-              href={timewallUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-emerald-600 px-4 text-xs font-bold text-white transition-colors hover:bg-emerald-700"
-            >
-              <Maximize2 className="h-3.5 w-3.5" />
-              Abrir muro en pantalla completa
-            </a>
-          </div>
+                  <a
+                    href={activePrimaryWallUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={`flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full px-4 text-xs font-bold text-white transition-colors ${
+                      effectivePrimaryWall === 'bitlabs'
+                        ? 'bg-indigo-600 hover:bg-indigo-700'
+                        : 'bg-emerald-600 hover:bg-emerald-700'
+                    }`}
+                  >
+                    <Maximize2 className="h-3.5 w-3.5" />
+                    Abrir en pantalla completa
+                  </a>
+                </div>
 
-          <iframe
-            src={timewallUrl}
-            title="TimeWall — Muro de Ofertas y Juegos"
-            className="h-[620px] w-full border-0 bg-white sm:h-[700px]"
-            sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"
-            referrerPolicy="no-referrer-when-downgrade"
-            loading="lazy"
-          />
+                {/* Show clean two-tab selector when both walls are active */}
+                {showBitlabs && showTimewall && (
+                  <div
+                    role="tablist"
+                    aria-label="Seleccionar muro de ofertas"
+                    className="mt-4 grid grid-cols-1 gap-1.5 rounded-2xl bg-slate-100 p-1.5 dark:bg-slate-900 sm:grid-cols-2"
+                  >
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={effectivePrimaryWall === 'bitlabs'}
+                      onClick={() => setPrimaryWallTab('bitlabs')}
+                      className={`flex min-h-[44px] items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 text-xs font-extrabold transition-all sm:text-sm ${
+                        effectivePrimaryWall === 'bitlabs'
+                          ? 'bg-white text-indigo-700 shadow-sm dark:bg-[#1E2433] dark:text-indigo-300'
+                          : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                      }`}
+                    >
+                      📊 Encuestas y Ofertas (BitLabs)
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={effectivePrimaryWall === 'timewall'}
+                      onClick={() => setPrimaryWallTab('timewall')}
+                      className={`flex min-h-[44px] items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 text-xs font-extrabold transition-all sm:text-sm ${
+                        effectivePrimaryWall === 'timewall'
+                          ? 'bg-white text-emerald-700 shadow-sm dark:bg-[#1E2433] dark:text-emerald-300'
+                          : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                      }`}
+                    >
+                      🎮 Juegos y Tareas (TimeWall)
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <iframe
+                key={effectivePrimaryWall}
+                src={activePrimaryWallUrl}
+                title={
+                  effectivePrimaryWall === 'bitlabs'
+                    ? 'BitLabs — Encuestas y Ofertas'
+                    : 'TimeWall — Muro de Ofertas y Juegos'
+                }
+                className="h-[620px] w-full border-0 bg-white sm:h-[700px]"
+                sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"
+                referrerPolicy="no-referrer-when-downgrade"
+                loading="lazy"
+              />
+            </>
+          )}
         </div>
 
-        {/* Otros muros de ofertas (BitLabs / AdGate Media) */}
+        {/* Otros muros de ofertas (AdGate Media / Otro) */}
         <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-[#131720]">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">
             <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
               <Layers className="h-4 w-4 text-slate-500" />
-              Otros muros de ofertas (BitLabs / AdGate Media)
+              Otros muros de ofertas (AdGate Media)
             </h3>
 
             <div className="flex items-center gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-900">
               {(
                 [
-                  { id: 'bitlabs', label: 'BitLabs' },
                   { id: 'adgate', label: 'AdGate' },
                   { id: 'custom', label: 'Otro' },
                 ] as const
@@ -1022,11 +1121,7 @@ export function EarnScreen({
             <div className="p-5 sm:p-6">
               <p className="text-sm font-semibold text-slate-900 dark:text-white">
                 Espacio seguro listo para integrar{' '}
-                {offerwallProvider === 'bitlabs'
-                  ? 'BitLabs'
-                  : offerwallProvider === 'adgate'
-                    ? 'AdGate Media'
-                    : 'tu muro de ofertas HTTPS'}
+                {offerwallProvider === 'adgate' ? 'AdGate Media' : 'tu muro de ofertas HTTPS'}
               </p>
               <p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-500 dark:text-slate-400">
                 Configura{' '}
@@ -1041,11 +1136,9 @@ export function EarnScreen({
                   value={customOfferwallInput}
                   onChange={(e) => setCustomOfferwallInput(e.target.value)}
                   placeholder={
-                    offerwallProvider === 'bitlabs'
-                      ? 'https://web.bitlabs.ai/?token=...'
-                      : offerwallProvider === 'adgate'
-                        ? 'https://wall.adgaterewards.com/...'
-                        : 'https://tu-offerwall.com/...'
+                    offerwallProvider === 'adgate'
+                      ? 'https://wall.adgaterewards.com/...'
+                      : 'https://tu-offerwall.com/...'
                   }
                   className="h-11 min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-xs text-slate-900 outline-none focus:border-rose-500 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
                 />
