@@ -8,6 +8,7 @@ import {
   Power,
   Trash2,
 } from 'lucide-react';
+import { openExternalUrl } from '../lib/external';
 import { safeHttpsUrl, supabase } from '../lib/supabase';
 import {
   clearYouTubeShortsCache,
@@ -416,6 +417,10 @@ export function AdminShortsTab({
                         href={external}
                         target="_blank"
                         rel="noopener noreferrer"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          openExternalUrl(external);
+                        }}
                         className="flex h-8 items-center gap-1 rounded-lg border border-slate-200 px-2.5 text-[11px] font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
                       >
                         <ExternalLink className="h-3 w-3" />

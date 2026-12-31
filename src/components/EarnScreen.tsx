@@ -27,6 +27,7 @@ import {
   TreasureChestSvg,
 } from './RewardArtwork';
 import { ProfileVerifyModal, SurveyModal } from './TaskSurveyModal';
+import { openExternalUrl } from '../lib/external';
 import { safeHttpUrl, safeHttpsUrl } from '../lib/supabase';
 import {
   ACTIVE_TIME_CHESTS,
@@ -776,7 +777,11 @@ export function EarnScreen({
                           href={externalUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          onClick={() => startTaskTimer(task.tarea_key, EXTERNAL_TASK_VERIFY_SECONDS)}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            openExternalUrl(externalUrl);
+                            startTaskTimer(task.tarea_key, EXTERNAL_TASK_VERIFY_SECONDS);
+                          }}
                           className="flex h-9 min-w-[82px] items-center justify-center gap-1 whitespace-nowrap rounded-full bg-gradient-to-r from-[#FF4B77] to-[#E11D48] px-3.5 font-mono text-xs font-extrabold tabular-nums text-white shadow-sm shadow-rose-500/20 transition-transform hover:brightness-105 active:scale-95"
                         >
                           {renderRewardPill()}
@@ -787,6 +792,10 @@ export function EarnScreen({
                             href={externalUrl}
                             target="_blank"
                             rel="noopener noreferrer"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              openExternalUrl(externalUrl);
+                            }}
                             className="flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
                             aria-label="Reabrir enlace"
                           >
@@ -941,7 +950,11 @@ export function EarnScreen({
                 href={SPONSORED_DIRECT_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                onClick={handleStartStreakX2}
+                onClick={(e) => {
+                  e.preventDefault();
+                  openExternalUrl(SPONSORED_DIRECT_URL);
+                  handleStartStreakX2();
+                }}
                 className="flex h-12 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-gradient-to-r from-amber-400 to-orange-500 px-4 text-xs font-extrabold text-slate-950 shadow-sm transition-transform hover:brightness-105 active:scale-[0.98]"
               >
                 <Flame className="h-4 w-4" />
@@ -994,7 +1007,11 @@ export function EarnScreen({
               href={SPONSORED_DIRECT_URL}
               target="_blank"
               rel="noopener noreferrer"
-              onClick={handleStartAd}
+              onClick={(e) => {
+                e.preventDefault();
+                openExternalUrl(SPONSORED_DIRECT_URL);
+                handleStartAd();
+              }}
               className="mt-5 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-slate-900 px-5 text-sm font-bold text-white transition-colors hover:bg-slate-800 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-200"
             >
               <Play className="h-4 w-4" />
@@ -1066,6 +1083,10 @@ export function EarnScreen({
                     href={activePrimaryWallUrl}
                     target="_blank"
                     rel="noopener noreferrer"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      openExternalUrl(activePrimaryWallUrl);
+                    }}
                     className={`flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full px-4 text-xs font-bold text-white transition-colors ${
                       effectivePrimaryWall === 'bitlabs'
                         ? 'bg-indigo-600 hover:bg-indigo-700'

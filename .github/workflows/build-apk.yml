@@ -1,0 +1,99 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Java JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Build web bundle
+        run: npm run build
+
+      - name: Add Android platform (if missing) and sync Capacitor
+        run: |
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+          npx cap sync android
+          chmod +x android/gradlew
+
+      - name: Generate Android signing keystore
+        id: keystore
+        run: |
+          KEYSTORE_PATH="$GITHUB_WORKSPACE/viberush-release.keystore"
+          if [ -n "${{ secrets.ANDROID_KEYSTORE_PASSWORD }}" ]; then
+            KS_PASS="${{ secrets.ANDROID_KEYSTORE_PASSWORD }}"
+          else
+            KS_PASS="$(openssl rand -hex 16)"
+            echo "::add-mask::$KS_PASS"
+          fi
+          KEY_ALIAS="${{ secrets.ANDROID_KEY_ALIAS }}"
+          if [ -z "$KEY_ALIAS" ]; then
+            KEY_ALIAS="viberush"
+          fi
+          keytool -genkeypair -v \
+            -keystore "$KEYSTORE_PATH" \
+            -storetype PKCS12 \
+            -alias "$KEY_ALIAS" \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -storepass "$KS_PASS" \
+            -keypass "$KS_PASS" \
+            -dname "CN=VibeRush, OU=Mobile, O=VibeRush, L=City, S=State, C=US"
+          echo "path=$KEYSTORE_PATH" >> "$GITHUB_OUTPUT"
+          echo "alias=$KEY_ALIAS" >> "$GITHUB_OUTPUT"
+          echo "KS_PASS=$KS_PASS" >> "$GITHUB_ENV"
+
+      - name: Build signed APK (release with debug fallback)
+        working-directory: android
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/apk-output"
+          if ./gradlew assembleRelease --no-daemon \
+            -Pandroid.injected.signing.store.file="${{ steps.keystore.outputs.path }}" \
+            -Pandroid.injected.signing.store.password="$KS_PASS" \
+            -Pandroid.injected.signing.key.alias="${{ steps.keystore.outputs.alias }}" \
+            -Pandroid.injected.signing.key.password="$KS_PASS"; then
+            if [ -f "app/build/outputs/apk/release/app-release.apk" ]; then
+              cp "app/build/outputs/apk/release/app-release.apk" "$GITHUB_WORKSPACE/apk-output/VibeRush.apk"
+              echo "Built signed release APK successfully."
+              exit 0
+            fi
+          fi
+          echo "Release signing failed or unsigned APK produced; falling back to assembleDebug..."
+          ./gradlew assembleDebug --no-daemon
+          cp "app/build/outputs/apk/debug/app-debug.apk" "$GITHUB_WORKSPACE/apk-output/VibeRush.apk"
+          echo "Built debug APK successfully."
+
+      - name: Upload VibeRush.apk artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: VibeRush-APK
+          path: apk-output/VibeRush.apk
+          retention-days: 30

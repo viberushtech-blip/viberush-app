@@ -19,6 +19,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
+import { openExternalUrl } from '../lib/external';
 import { buildYouTubeEmbedUrl, fetchYouTubeShorts, getYouTubeThumbnail } from '../lib/youtube';
 import {
   AppConfig,
@@ -1109,7 +1110,11 @@ export function ShortsFeed({
                   href={SPONSORED_DIRECT_URL}
                   target="_blank"
                   rel="noopener noreferrer"
-                  onClick={handleStartX2Bonus}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    openExternalUrl(SPONSORED_DIRECT_URL);
+                    handleStartX2Bonus();
+                  }}
                   className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 px-4 text-sm font-extrabold text-slate-950 shadow-lg transition-transform hover:brightness-110 active:scale-[0.98]"
                 >
                   <Sparkles className="h-4 w-4" />

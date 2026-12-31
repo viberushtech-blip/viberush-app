@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ExternalLink, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { openExternalUrl } from '../lib/external';
 import { safeHttpUrl, supabase } from '../lib/supabase';
 import { Tarea, formatPoints } from '../types';
 
@@ -438,6 +439,10 @@ export function AdminTasksTab({
                           href={extUrl}
                           target="_blank"
                           rel="noopener noreferrer"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            openExternalUrl(extUrl);
+                          }}
                           className="mt-1 inline-flex items-center gap-1 truncate text-xs text-sky-600 hover:underline dark:text-sky-400"
                         >
                           <ExternalLink className="h-3 w-3 shrink-0" />

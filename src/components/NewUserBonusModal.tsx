@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { PiggyBankSvg } from './RewardArtwork';
+import { openExternalUrl } from '../lib/external';
 import {
   AD_DURATION_SECONDS,
   NEW_USER_BONUS_WINDOW_MS,
@@ -494,7 +495,11 @@ export function NewUserBonusModal({
                       href={SPONSORED_DIRECT_URL}
                       target="_blank"
                       rel="noopener noreferrer"
-                      onClick={startSponsoredAd}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        openExternalUrl(SPONSORED_DIRECT_URL);
+                        startSponsoredAd();
+                      }}
                       className="flex h-9 shrink-0 items-center whitespace-nowrap rounded-full bg-gradient-to-r from-[#FF617B] to-[#FF2E63] px-4 text-xs font-extrabold text-white shadow-sm shadow-rose-500/25 transition-transform hover:brightness-105 active:scale-[0.97]"
                     >
                       Completar
