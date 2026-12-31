@@ -14,6 +14,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { AdsterraNativeBanner } from './AdsterraNativeBanner';
 import { ProfileVerifyModal, SurveyModal } from './TaskSurveyModal';
 import { safeHttpUrl, safeHttpsUrl } from '../lib/supabase';
 import {
@@ -514,6 +515,9 @@ export function EarnScreen({
           )}
         </section>
       </div>
+
+      {/* Banner Nativo de Adsterra (estrictamente fuera del reproductor Shorts) */}
+      <AdsterraNativeBanner />
 
       {/* Bloque 3: Tareas Rápidas y Encuestas + Muros de Ofertas (BitLabs / AdGate Media) */}
       <section className="space-y-4">
