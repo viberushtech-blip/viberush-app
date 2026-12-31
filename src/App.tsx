@@ -14,8 +14,8 @@ import {
 import { AdminPanel } from './components/AdminPanel';
 import { AuthScreen } from './components/AuthScreen';
 import { EarnScreen } from './components/EarnScreen';
-import { HomeScreen } from './components/HomeScreen';
 import { ProfileScreen } from './components/ProfileScreen';
+import { ShortsFeed } from './components/ShortsFeed';
 import { SupportScreen } from './components/SupportScreen';
 import { WithdrawScreen } from './components/WithdrawScreen';
 import { supabase } from './lib/supabase';
@@ -26,6 +26,7 @@ import {
   HistorialPunto,
   Perfil,
   Retiro,
+  ShortDestacado,
   Tab,
   Tarea,
   TicketCategoria,
@@ -74,6 +75,7 @@ export default function App() {
   const [withdrawals, setWithdrawals] = useState<Retiro[]>([]);
   const [tickets, setTickets] = useState<TicketSoporte[]>([]);
   const [tasks, setTasks] = useState<Tarea[]>(DEFAULT_FALLBACK_TASKS);
+  const [featuredShorts, setFeaturedShorts] = useState<ShortDestacado[]>([]);
   const [completedTaskKeys, setCompletedTaskKeys] = useState<string[]>([]);
   const [adsWatchedToday, setAdsWatchedToday] = useState(0);
   const [referralsCount, setReferralsCount] = useState(0);
@@ -124,6 +126,7 @@ export default function App() {
         setWithdrawals([]);
         setTickets([]);
         setTasks(DEFAULT_FALLBACK_TASKS);
+        setFeaturedShorts([]);
         setCompletedTaskKeys([]);
         setAdsWatchedToday(0);
         setReferralsCount(0);
@@ -137,13 +140,13 @@ export default function App() {
     };
   }, []);
 
-  // Load global configuration
+  // Load global configuration (supports databases with or without youtube_api_key column)
   const loadConfig = useCallback(async () => {
     if (!supabase) return;
     try {
       const { data, error } = await supabase
         .from('configuracion')
-        .select('id, minimo_retiro_usd, puntos_por_usd, limite_anuncios_diario')
+        .select('*')
         .eq('id', 1)
         .maybeSingle();
       if (!error && data) {
@@ -153,6 +156,10 @@ export default function App() {
           puntos_por_usd: Number(data.puntos_por_usd) || DEFAULT_CONFIG.puntos_por_usd,
           limite_anuncios_diario:
             Number(data.limite_anuncios_diario) || DEFAULT_CONFIG.limite_anuncios_diario,
+          youtube_api_key:
+            typeof data.youtube_api_key === 'string' && data.youtube_api_key.trim()
+              ? data.youtube_api_key.trim()
+              : null,
         });
       }
     } catch {
@@ -169,7 +176,7 @@ export default function App() {
     try {
       await loadConfig();
 
-      const [pRes, hRes, wRes, tRes, tasksRes, catalogRes, refRes] = await Promise.all([
+      const [pRes, hRes, wRes, tRes, tasksRes, catalogRes, refRes, shortsRes] = await Promise.all([
         supabase.from('perfiles').select('*').eq('id', userId).maybeSingle(),
         supabase
           .from('historial_puntos')
@@ -198,6 +205,11 @@ export default function App() {
           .eq('activa', true)
           .order('orden', { ascending: true }),
         supabase.rpc('contar_referidos'),
+        supabase
+          .from('shorts_destacados')
+          .select('*')
+          .eq('activo', true)
+          .order('orden', { ascending: true }),
       ]);
 
       if (pRes.error) {
@@ -246,6 +258,10 @@ export default function App() {
       if (!refRes.error && typeof refRes.data === 'number') {
         setReferralsCount(refRes.data);
       }
+
+      if (!shortsRes.error && Array.isArray(shortsRes.data)) {
+        setFeaturedShorts(shortsRes.data as ShortDestacado[]);
+      }
     } catch {
       setProfileError('Error de conexión con Supabase. Revisa tu conexión e inténtalo de nuevo.');
     }
@@ -288,6 +304,13 @@ export default function App() {
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'tickets_soporte', filter: `user_id=eq.${userId}` },
+        () => {
+          void loadUserWorkspace(userId);
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'shorts_destacados' },
         () => {
           void loadUserWorkspace(userId);
         }
@@ -372,6 +395,30 @@ export default function App() {
       setBusyKey(null);
     }
   };
+
+  const handleClaimShortReward = useCallback(
+    async (videoId: string, title: string): Promise<boolean> => {
+      if (!supabase || !profile) return false;
+      try {
+        const shortLabel = title.trim().slice(0, 60) || videoId;
+        const { data, error } = await supabase.rpc('reclamar_recompensa', {
+          p_tipo: 'anuncio',
+          p_tarea_key: `short_${videoId}`,
+          p_descripcion: `YouTube Short visto: ${shortLabel}`,
+        });
+        if (error) {
+          showToast(error.message);
+          return false;
+        }
+        showToast(`¡Short completado! +${formatPoints(Number(data ?? 25))} pts`);
+        await loadUserWorkspace(profile.id);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [profile, showToast, loadUserWorkspace]
+  );
 
   const handleCompleteTask = async (taskKey: string, title: string) => {
     if (!supabase || !profile) return;
@@ -594,38 +641,58 @@ export default function App() {
 
       {/* Main area */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Compact mobile top bar */}
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-slate-200 bg-white/90 px-4 backdrop-blur-md dark:border-slate-800 dark:bg-[#131720]/90 lg:hidden">
-          <span className="whitespace-nowrap text-lg font-extrabold tracking-tight text-slate-900 dark:text-white">
-            Vibe<span className="text-rose-600 dark:text-rose-500">Rush</span>
-          </span>
-          <div className="flex items-center gap-1.5">
-            {profile.rol === 'admin' && (
+        {/* Compact mobile top bar (hidden on Inicio because ShortsFeed has its own top header) */}
+        {tab !== 'inicio' && (
+          <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-slate-200 bg-white/90 px-4 backdrop-blur-md dark:border-slate-800 dark:bg-[#131720]/90 lg:hidden">
+            <span className="whitespace-nowrap text-lg font-extrabold tracking-tight text-slate-900 dark:text-white">
+              Vibe<span className="text-rose-600 dark:text-rose-500">Rush</span>
+            </span>
+            <div className="flex items-center gap-1.5">
+              {profile.rol === 'admin' && (
+                <button
+                  type="button"
+                  onClick={() => setTab('admin')}
+                  aria-label="Panel de Administración"
+                  className={`flex h-10 w-10 items-center justify-center rounded-xl transition-colors ${
+                    tab === 'admin'
+                      ? 'bg-rose-600 text-white'
+                      : 'text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/40'
+                  }`}
+                >
+                  <Shield className="h-5 w-5" />
+                </button>
+              )}
               <button
                 type="button"
-                onClick={() => setTab('admin')}
-                aria-label="Panel de Administración"
-                className={`flex h-10 w-10 items-center justify-center rounded-xl transition-colors ${
-                  tab === 'admin'
-                    ? 'bg-rose-600 text-white'
-                    : 'text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/40'
-                }`}
+                onClick={() => setDarkMode((d) => !d)}
+                aria-label={darkMode ? 'Modo claro' : 'Modo oscuro'}
+                className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
               >
-                <Shield className="h-5 w-5" />
+                {darkMode ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
               </button>
-            )}
-            <button
-              type="button"
-              onClick={() => setDarkMode((d) => !d)}
-              aria-label={darkMode ? 'Modo claro' : 'Modo oscuro'}
-              className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
-            >
-              {darkMode ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
-            </button>
-          </div>
-        </header>
+            </div>
+          </header>
+        )}
 
-        {/* Scrollable page canvas */}
+        {/* Full-screen Infinite YouTube Shorts Feed on Inicio */}
+        {tab === 'inicio' ? (
+          <ShortsFeed
+            profile={profile}
+            config={config}
+            featuredShorts={featuredShorts}
+            history={history}
+            withdrawals={withdrawals}
+            adsWatchedToday={adsWatchedToday}
+            darkMode={darkMode}
+            onToggleTheme={() => setDarkMode((d) => !d)}
+            onOpenAdmin={() => setTab('admin')}
+            onGoEarn={() => setTab('ganar')}
+            onGoWithdraw={() => setTab('retirar')}
+            onClaimShortReward={handleClaimShortReward}
+            onToast={showToast}
+          />
+        ) : (
+        /* Scrollable page canvas for all other tabs */
         <main className="mx-auto w-full max-w-5xl flex-1 px-4 pb-24 pt-6 sm:px-6 lg:px-10 lg:pb-12 lg:pt-8">
           {profile.bloqueado && (
             <div className="mb-5 flex items-start gap-3 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-200">
@@ -635,18 +702,6 @@ export default function App() {
                 la sección de Soporte.
               </p>
             </div>
-          )}
-
-          {tab === 'inicio' && (
-            <HomeScreen
-              profile={profile}
-              config={config}
-              history={history}
-              withdrawals={withdrawals}
-              completedTodayCount={completedTaskKeys.length}
-              onGoEarn={() => setTab('ganar')}
-              onGoWithdraw={() => setTab('retirar')}
-            />
           )}
 
           {tab === 'ganar' && (
@@ -708,6 +763,7 @@ export default function App() {
             />
           )}
         </main>
+        )}
 
         {/* Mobile bottom navigation bar (5 tabs: Inicio, Ganar, Retirar, Soporte, Perfil) */}
         <nav

@@ -6,6 +6,7 @@ import {
   ListChecks,
   Lock,
   MessageSquare,
+  PlaySquare,
   RefreshCw,
   Search,
   Settings,
@@ -14,6 +15,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
+import { AdminShortsTab } from './AdminShortsTab';
 import { AdminTasksTab } from './AdminTasksTab';
 import { supabase } from '../lib/supabase';
 import {
@@ -21,6 +23,7 @@ import {
   Perfil,
   Retiro,
   RetiroEstado,
+  ShortDestacado,
   Tarea,
   TicketSoporte,
   formatPoints,
@@ -28,7 +31,7 @@ import {
   pointsToUsd,
 } from '../types';
 
-type AdminTab = 'retiros' | 'tareas' | 'usuarios' | 'config' | 'soporte';
+type AdminTab = 'retiros' | 'shorts' | 'tareas' | 'usuarios' | 'config' | 'soporte';
 
 interface AdminPanelProps {
   config: AppConfig;
@@ -53,6 +56,7 @@ export function AdminPanel({
   const [usuarios, setUsuarios] = useState<Perfil[]>([]);
   const [tickets, setTickets] = useState<TicketSoporte[]>([]);
   const [tareas, setTareas] = useState<Tarea[]>([]);
+  const [shorts, setShorts] = useState<ShortDestacado[]>([]);
 
   // Filters / drafts
   const [retiroFilter, setRetiroFilter] = useState<'todos' | RetiroEstado>('pendiente');
@@ -78,17 +82,21 @@ export function AdminPanel({
     if (!supabase) return;
     setLoading(true);
     try {
-      const [rRes, uRes, tRes, tasksRes] = await Promise.all([
+      const [rRes, uRes, tRes, tasksRes, shortsRes] = await Promise.all([
         supabase.from('retiros').select('*').order('created_at', { ascending: false }),
         supabase.from('perfiles').select('*').order('created_at', { ascending: false }),
         supabase.from('tickets_soporte').select('*').order('created_at', { ascending: false }),
         supabase.from('tareas').select('*').order('orden', { ascending: true }),
+        supabase.from('shorts_destacados').select('*').order('orden', { ascending: true }),
       ]);
 
       if (!rRes.error && Array.isArray(rRes.data)) setRetiros(rRes.data as Retiro[]);
       if (!uRes.error && Array.isArray(uRes.data)) setUsuarios(uRes.data as Perfil[]);
       if (!tRes.error && Array.isArray(tRes.data)) setTickets(tRes.data as TicketSoporte[]);
       if (!tasksRes.error && Array.isArray(tasksRes.data)) setTareas(tasksRes.data as Tarea[]);
+      if (!shortsRes.error && Array.isArray(shortsRes.data)) {
+        setShorts(shortsRes.data as ShortDestacado[]);
+      }
     } catch {
       onToast('No se pudieron cargar los datos de administración');
     } finally {
@@ -237,6 +245,7 @@ export function AdminPanel({
         minimo_retiro_usd: Number(data.minimo_retiro_usd),
         puntos_por_usd: Number(data.puntos_por_usd),
         limite_anuncios_diario: Number(data.limite_anuncios_diario ?? adLimit),
+        youtube_api_key: data.youtube_api_key ?? config.youtube_api_key ?? null,
       });
       onToast('Configuración guardada');
     } finally {
@@ -290,6 +299,7 @@ export function AdminPanel({
 
   const tabs: { id: AdminTab; label: string; icon: React.ReactNode; count?: number }[] = [
     { id: 'retiros', label: 'Retiros', icon: <Wallet className="h-4 w-4" />, count: pendingRetirosCount },
+    { id: 'shorts', label: 'Videos y Shorts', icon: <PlaySquare className="h-4 w-4" />, count: shorts.length },
     { id: 'tareas', label: 'Gestionar Tareas', icon: <ListChecks className="h-4 w-4" />, count: tareas.length },
     { id: 'usuarios', label: 'Usuarios', icon: <Users className="h-4 w-4" /> },
     { id: 'config', label: 'Configuración', icon: <Settings className="h-4 w-4" /> },
@@ -567,6 +577,18 @@ export function AdminPanel({
             })}
           </div>
         </section>
+      )}
+
+      {/* Videos y Shorts */}
+      {section === 'shorts' && (
+        <AdminShortsTab
+          config={config}
+          shorts={shorts}
+          onConfigUpdated={onConfigUpdated}
+          onReload={loadAll}
+          onShortsChanged={onAdminDataChanged}
+          onToast={onToast}
+        />
       )}
 
       {/* B) Gestionar Tareas */}

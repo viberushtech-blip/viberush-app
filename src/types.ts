@@ -22,6 +22,43 @@ export interface AppConfig {
   minimo_retiro_usd: number;
   puntos_por_usd: number;
   limite_anuncios_diario: number;
+  youtube_api_key?: string | null;
+}
+
+export type ShortCategoryId =
+  | 'para_ti'
+  | 'humor'
+  | 'musica'
+  | 'autos'
+  | 'tecnologia'
+  | 'deportes'
+  | 'gaming';
+
+export interface ShortCategoryDef {
+  id: ShortCategoryId;
+  label: string;
+  query: string;
+}
+
+export interface ShortDestacado {
+  id: number | string;
+  video_id: string;
+  titulo: string;
+  canal: string;
+  categoria: ShortCategoryId;
+  url_original: string | null;
+  activo: boolean;
+  orden: number;
+  created_at?: string;
+}
+
+export interface YouTubeShortItem {
+  videoId: string;
+  title: string;
+  channelTitle: string;
+  thumbnail: string;
+  category: ShortCategoryId;
+  featured?: boolean;
 }
 
 export interface Tarea {
@@ -93,11 +130,28 @@ export interface TicketSoporte {
   updated_at?: string | null;
 }
 
+export const DEFAULT_YOUTUBE_API_KEY =
+  (import.meta.env.VITE_YOUTUBE_API_KEY ?? '').trim() ||
+  'AIzaSyCxv9-RIypYV61BoGJvBPLMS1Y912OLcd8';
+
+export const SHORT_REWARD_DURATION_SECONDS = 12;
+
+export const SHORT_CATEGORIES: ShortCategoryDef[] = [
+  { id: 'para_ti', label: 'Para ti', query: '#shorts entretenimiento' },
+  { id: 'humor', label: 'Humor', query: '#shorts humor comedia' },
+  { id: 'musica', label: 'Música', query: '#shorts musica viral' },
+  { id: 'autos', label: 'Autos', query: '#shorts autos supercars' },
+  { id: 'tecnologia', label: 'Tecnología', query: '#shorts tecnologia gadgets' },
+  { id: 'deportes', label: 'Deportes', query: '#shorts deportes goles' },
+  { id: 'gaming', label: 'Gaming', query: '#shorts gaming clips' },
+];
+
 export const DEFAULT_CONFIG: AppConfig = {
   id: 1,
   minimo_retiro_usd: 5,
   puntos_por_usd: 1000,
   limite_anuncios_diario: 10,
+  youtube_api_key: null,
 };
 
 export const SUPPORT_EMAIL = 'soporte.viberush@gmail.com';

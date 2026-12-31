@@ -1,0 +1,962 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertCircle,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Gift,
+  Heart,
+  History,
+  Loader2,
+  Moon,
+  Play,
+  RefreshCw,
+  Share2,
+  Shield,
+  Sun,
+  Wallet,
+  X,
+} from 'lucide-react';
+import { buildYouTubeEmbedUrl, fetchYouTubeShorts, getYouTubeThumbnail } from '../lib/youtube';
+import {
+  AD_REWARD_POINTS,
+  AppConfig,
+  DEFAULT_YOUTUBE_API_KEY,
+  HistorialPunto,
+  Perfil,
+  Retiro,
+  SHORT_CATEGORIES,
+  SHORT_REWARD_DURATION_SECONDS,
+  ShortCategoryId,
+  ShortDestacado,
+  YouTubeShortItem,
+  formatPoints,
+  formatUsd,
+  pointsToUsd,
+} from '../types';
+
+const LIKES_STORAGE_KEY = 'vr_short_likes';
+const RING_RADIUS = 22;
+const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+
+function loadLikedIds(): string[] {
+  try {
+    const raw = localStorage.getItem(LIKES_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveLikedIds(ids: string[]): void {
+  try {
+    localStorage.setItem(LIKES_STORAGE_KEY, JSON.stringify(ids.slice(0, 500)));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function formatDate(iso: string): string {
+  try {
+    return new Date(iso).toLocaleDateString('es-ES', {
+      day: 'numeric',
+      month: 'short',
+    });
+  } catch {
+    return '';
+  }
+}
+
+function withdrawalLabel(estado: Retiro['estado']): { text: string; className: string } {
+  switch (estado) {
+    case 'pagado':
+      return { text: 'Pagado', className: 'text-emerald-400' };
+    case 'rechazado':
+      return { text: 'Rechazado', className: 'text-red-400' };
+    default:
+      return { text: 'Pendiente', className: 'text-amber-400' };
+  }
+}
+
+interface ShortsFeedProps {
+  profile: Perfil;
+  config: AppConfig;
+  featuredShorts: ShortDestacado[];
+  history: HistorialPunto[];
+  withdrawals: Retiro[];
+  adsWatchedToday: number;
+  darkMode: boolean;
+  onToggleTheme: () => void;
+  onOpenAdmin: () => void;
+  onGoEarn: () => void;
+  onGoWithdraw: () => void;
+  onClaimShortReward: (videoId: string, title: string) => Promise<boolean>;
+  onToast: (msg: string) => void;
+}
+
+export function ShortsFeed({
+  profile,
+  config,
+  featuredShorts,
+  history,
+  withdrawals,
+  adsWatchedToday,
+  darkMode,
+  onToggleTheme,
+  onOpenAdmin,
+  onGoEarn,
+  onGoWithdraw,
+  onClaimShortReward,
+  onToast,
+}: ShortsFeedProps) {
+  const [category, setCategory] = useState<ShortCategoryId>('para_ti');
+  const [apiShorts, setApiShorts] = useState<YouTubeShortItem[]>([]);
+  const [nextPageToken, setNextPageToken] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [feedError, setFeedError] = useState<string | null>(null);
+
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [likedIds, setLikedIds] = useState<string[]>(() => loadLikedIds());
+  const [rewardedIds, setRewardedIds] = useState<string[]>([]);
+  const [elapsedMs, setElapsedMs] = useState(0);
+  const [claiming, setClaiming] = useState(false);
+  const [pageVisible, setPageVisible] = useState<boolean>(() =>
+    typeof document === 'undefined' ? true : !document.hidden
+  );
+  const [activityOpen, setActivityOpen] = useState(false);
+
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const slideRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const claimedInFlightRef = useRef<Set<string>>(new Set());
+
+  const apiKey = (config.youtube_api_key ?? '').trim() || DEFAULT_YOUTUBE_API_KEY;
+  const activeCategoryDef =
+    SHORT_CATEGORIES.find((c) => c.id === category) ?? SHORT_CATEGORIES[0];
+
+  const usdBalance = pointsToUsd(profile.puntos, config.puntos_por_usd);
+  const withdrawProgress = Math.min(100, (usdBalance / config.minimo_retiro_usd) * 100);
+  const dailyLimit = Math.max(1, config.limite_anuncios_diario || 10);
+  const limitReached = adsWatchedToday >= dailyLimit;
+
+  // Merge Admin-pinned featured shorts for this category first, then YouTube API results
+  const videos = useMemo<YouTubeShortItem[]>(() => {
+    const pinned: YouTubeShortItem[] = featuredShorts
+      .filter((s) => s.activo && (category === 'para_ti' || s.categoria === category))
+      .sort((a, b) => a.orden - b.orden)
+      .map((s) => ({
+        videoId: s.video_id,
+        title: s.titulo,
+        channelTitle: s.canal || 'VibeRush',
+        thumbnail: getYouTubeThumbnail(s.video_id),
+        category: s.categoria,
+        featured: true,
+      }));
+
+    const seen = new Set<string>();
+    const combined: YouTubeShortItem[] = [];
+    for (const item of [...pinned, ...apiShorts]) {
+      if (!item.videoId || seen.has(item.videoId)) continue;
+      seen.add(item.videoId);
+      combined.push(item);
+    }
+    return combined;
+  }, [featuredShorts, apiShorts, category]);
+
+  const activeVideo = videos[activeIndex] ?? null;
+  const isActiveLiked = activeVideo ? likedIds.includes(activeVideo.videoId) : false;
+  const isActiveRewarded = activeVideo ? rewardedIds.includes(activeVideo.videoId) : false;
+
+  const loadCategory = useCallback(
+    async (catId: ShortCategoryId, opts?: { pageToken?: string | null; forceRefresh?: boolean }) => {
+      const def = SHORT_CATEGORIES.find((c) => c.id === catId) ?? SHORT_CATEGORIES[0];
+      const isPagination = Boolean(opts?.pageToken);
+
+      if (isPagination) {
+        setLoadingMore(true);
+      } else {
+        setLoading(true);
+        setFeedError(null);
+      }
+
+      const result = await fetchYouTubeShorts({
+        apiKey,
+        category: catId,
+        query: def.query,
+        pageToken: opts?.pageToken ?? null,
+        forceRefresh: opts?.forceRefresh ?? false,
+      });
+
+      if (isPagination) {
+        if (result.items.length > 0) {
+          setApiShorts((prev) => {
+            const seen = new Set(prev.map((x) => x.videoId));
+            const next = [...prev];
+            for (const item of result.items) {
+              if (!seen.has(item.videoId)) {
+                seen.add(item.videoId);
+                next.push(item);
+              }
+            }
+            return next;
+          });
+        }
+        setNextPageToken(result.nextPageToken);
+        setLoadingMore(false);
+      } else {
+        setApiShorts(result.items);
+        setNextPageToken(result.nextPageToken);
+        setFeedError(result.error);
+        setActiveIndex(0);
+        if (scrollRef.current) {
+          scrollRef.current.scrollTo({ top: 0, behavior: 'auto' });
+        }
+        setLoading(false);
+      }
+    },
+    [apiKey]
+  );
+
+  // Load initial shorts when category or API key changes
+  useEffect(() => {
+    void loadCategory(category);
+  }, [category, loadCategory]);
+
+  // Pause 12s reward timer when tab/app is backgrounded
+  useEffect(() => {
+    const onVisibility = () => setPageVisible(!document.hidden);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, []);
+
+  // Track active slide via IntersectionObserver
+  useEffect(() => {
+    const root = scrollRef.current;
+    if (!root || videos.length === 0) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting && entry.intersectionRatio >= 0.6) {
+            const idx = Number((entry.target as HTMLElement).dataset.index);
+            if (Number.isFinite(idx)) {
+              setActiveIndex(idx);
+            }
+          }
+        }
+      },
+      { root, threshold: [0.6] }
+    );
+
+    slideRefs.current.forEach((el) => {
+      if (el) observer.observe(el);
+    });
+
+    return () => observer.disconnect();
+  }, [videos]);
+
+  // Infinite scroll: load next batch when approaching the end
+  useEffect(() => {
+    if (
+      videos.length > 0 &&
+      activeIndex >= videos.length - 4 &&
+      nextPageToken &&
+      !loadingMore &&
+      !loading
+    ) {
+      void loadCategory(category, { pageToken: nextPageToken });
+    }
+  }, [activeIndex, videos.length, nextPageToken, loadingMore, loading, category, loadCategory]);
+
+  // Reset 12s reward ring whenever active video changes
+  useEffect(() => {
+    setElapsedMs(0);
+  }, [activeVideo?.videoId]);
+
+  // Run 12-second animated circular reward timer while Short is active
+  useEffect(() => {
+    if (
+      !activeVideo ||
+      !pageVisible ||
+      limitReached ||
+      isActiveRewarded ||
+      profile.bloqueado ||
+      claiming
+    ) {
+      return;
+    }
+
+    const totalMs = SHORT_REWARD_DURATION_SECONDS * 1000;
+    const tickMs = 100;
+
+    const timer = window.setInterval(() => {
+      setElapsedMs((prev) => Math.min(totalMs, prev + tickMs));
+    }, tickMs);
+
+    return () => window.clearInterval(timer);
+  }, [activeVideo, pageVisible, limitReached, isActiveRewarded, profile.bloqueado, claiming]);
+
+  // Trigger automatic reward credit once ring hits 12s
+  useEffect(() => {
+    const totalMs = SHORT_REWARD_DURATION_SECONDS * 1000;
+    if (
+      !activeVideo ||
+      elapsedMs < totalMs ||
+      limitReached ||
+      isActiveRewarded ||
+      profile.bloqueado
+    ) {
+      return;
+    }
+
+    const vid = activeVideo.videoId;
+    if (claimedInFlightRef.current.has(vid)) return;
+    claimedInFlightRef.current.add(vid);
+
+    setClaiming(true);
+    void (async () => {
+      const ok = await onClaimShortReward(vid, activeVideo.title);
+      if (ok) {
+        setRewardedIds((prev) => (prev.includes(vid) ? prev : [...prev, vid]));
+      }
+      setClaiming(false);
+    })();
+  }, [elapsedMs, activeVideo, limitReached, isActiveRewarded, profile.bloqueado, onClaimShortReward]);
+
+  const scrollToIndex = useCallback(
+    (idx: number) => {
+      const clamped = Math.max(0, Math.min(videos.length - 1, idx));
+      const el = slideRefs.current[clamped];
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    },
+    [videos.length]
+  );
+
+  // Keyboard navigation on desktop (Up/Down arrows)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || activityOpen) return;
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        scrollToIndex(activeIndex + 1);
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        scrollToIndex(activeIndex - 1);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeIndex, scrollToIndex, activityOpen]);
+
+  const handleToggleLike = () => {
+    if (!activeVideo) return;
+    const vid = activeVideo.videoId;
+    setLikedIds((prev) => {
+      const exists = prev.includes(vid);
+      const next = exists ? prev.filter((id) => id !== vid) : [vid, ...prev];
+      saveLikedIds(next);
+      return next;
+    });
+  };
+
+  const handleShareReferral = async () => {
+    const refUrl = `${window.location.origin}/?ref=${encodeURIComponent(profile.codigo_referido)}`;
+    try {
+      if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+        await navigator.share({
+          title: 'VibeRush Shorts',
+          text: activeVideo
+            ? `Mira este Short y gana puntos reales en VibeRush: ${activeVideo.title}`
+            : 'Mira Shorts y gana puntos reales para PayPal en VibeRush.',
+          url: refUrl,
+        });
+        return;
+      }
+    } catch (err) {
+      if ((err as { name?: string })?.name === 'AbortError') return;
+    }
+
+    try {
+      await navigator.clipboard.writeText(refUrl);
+      onToast('Enlace de referido copiado');
+    } catch {
+      onToast(`Tu código: ${profile.codigo_referido}`);
+    }
+  };
+
+  const rewardRatio = isActiveRewarded
+    ? 1
+    : Math.min(1, elapsedMs / (SHORT_REWARD_DURATION_SECONDS * 1000));
+  const strokeDashoffset = RING_CIRCUMFERENCE * (1 - rewardRatio);
+  const secondsLeft = Math.max(
+    0,
+    Math.ceil((SHORT_REWARD_DURATION_SECONDS * 1000 - elapsedMs) / 1000)
+  );
+
+  return (
+    <div className="flex h-[calc(100dvh-4rem)] w-full flex-col overflow-hidden bg-[#06070A] text-white lg:h-screen">
+      {/* Top Bar (STRICTLY outside the YouTube player frame) */}
+      <header className="z-20 shrink-0 border-b border-white/10 bg-[#0B0D12]/95 px-3 pt-2.5 pb-2 backdrop-blur-md">
+        {/* Mobile compact brand + balance + controls row */}
+        <div className="mb-2 flex items-center justify-between gap-2 lg:hidden">
+          <span className="whitespace-nowrap text-base font-extrabold tracking-tight text-white">
+            Vibe<span className="text-rose-500">Rush</span>
+          </span>
+
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={onGoWithdraw}
+              className="flex h-8 items-center gap-1.5 rounded-full bg-white/10 px-3 font-mono text-xs font-semibold tabular-nums text-white transition-colors hover:bg-white/20"
+            >
+              <span>{formatPoints(profile.puntos)}</span>
+              <span className="text-[10px] font-medium text-emerald-400">
+                ${formatUsd(usdBalance)}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActivityOpen(true)}
+              aria-label="Ver historial y retiros"
+              className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10 text-slate-200 hover:bg-white/20"
+            >
+              <History className="h-4 w-4" />
+            </button>
+
+            {profile.rol === 'admin' && (
+              <button
+                type="button"
+                onClick={onOpenAdmin}
+                aria-label="Panel de Administración"
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-rose-600/20 text-rose-400 hover:bg-rose-600/30"
+              >
+                <Shield className="h-4 w-4" />
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={onToggleTheme}
+              aria-label={darkMode ? 'Modo claro' : 'Modo oscuro'}
+              className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10 text-slate-200 hover:bg-white/20"
+            >
+              {darkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            </button>
+          </div>
+        </div>
+
+        {/* Swipeable Category Pills */}
+        <div
+          role="tablist"
+          aria-label="Categorías de Shorts"
+          className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5"
+        >
+          {SHORT_CATEGORIES.map((cat) => {
+            const active = cat.id === category;
+            return (
+              <button
+                key={cat.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setCategory(cat.id)}
+                className={`h-8 shrink-0 whitespace-nowrap rounded-full px-3.5 text-xs font-semibold transition-colors ${
+                  active
+                    ? 'bg-rose-600 text-white'
+                    : 'bg-white/10 text-slate-200 hover:bg-white/20'
+                }`}
+              >
+                {cat.label}
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => void loadCategory(category, { forceRefresh: true })}
+            disabled={loading}
+            aria-label="Actualizar Shorts"
+            title="Actualizar feed"
+            className="ml-auto flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/10 text-slate-300 hover:bg-white/20 disabled:opacity-50"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+          </button>
+        </div>
+
+        {/* Mobile policy-compliant banner OUTSIDE the video frame */}
+        <div className="mt-2 flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-1.5 lg:hidden">
+          <div className="min-w-0">
+            <p className="truncate text-[11px] font-medium text-slate-300">
+              <span className="mr-1.5 text-[10px] font-bold uppercase tracking-wider text-amber-400">
+                Bono
+              </span>
+              {limitReached
+                ? 'Límite diario de Shorts completado'
+                : `Recompensas hoy: ${adsWatchedToday}/${dailyLimit} · +${AD_REWARD_POINTS} pts c/u`}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onGoEarn}
+            className="shrink-0 rounded-lg bg-rose-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-rose-700"
+          >
+            Más tareas
+          </button>
+        </div>
+      </header>
+
+      {/* Main Feed Canvas */}
+      <div className="relative flex min-h-0 flex-1 items-center justify-center gap-6 px-2 py-2 sm:px-4 sm:py-3 lg:px-8">
+        {/* Video Column + Right Action Rail */}
+        <div className="flex h-full w-full max-w-[520px] items-center justify-center gap-2 sm:gap-3">
+          {/* Vertical Scroll-Snap Feed Container */}
+          <div
+            ref={scrollRef}
+            className="no-scrollbar h-full min-w-0 flex-1 snap-y snap-mandatory overflow-y-scroll rounded-2xl bg-black"
+          >
+            {loading && videos.length === 0 ? (
+              <div className="flex h-full w-full flex-col items-center justify-center gap-3 p-6 text-center">
+                <Loader2 className="h-8 w-8 animate-spin text-rose-500" />
+                <p className="text-sm font-medium text-slate-300">
+                  Cargando Shorts de {activeCategoryDef.label}...
+                </p>
+              </div>
+            ) : videos.length === 0 ? (
+              <div className="flex h-full w-full flex-col items-center justify-center gap-3 p-6 text-center">
+                <AlertCircle className="h-9 w-9 text-amber-400" />
+                <p className="text-sm font-semibold text-white">
+                  No se pudieron cargar Shorts en esta categoría
+                </p>
+                <p className="max-w-xs text-xs leading-relaxed text-slate-400">
+                  {feedError || 'Verifica la YouTube Data API Key desde el Panel Admin.'}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void loadCategory(category, { forceRefresh: true })}
+                  className="mt-1 flex h-10 items-center gap-2 rounded-xl bg-rose-600 px-4 text-xs font-semibold text-white hover:bg-rose-700"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  Reintentar
+                </button>
+              </div>
+            ) : (
+              videos.map((video, index) => {
+                const isActive = index === activeIndex;
+                const embedUrl = isActive ? buildYouTubeEmbedUrl(video.videoId) : '';
+                return (
+                  <div
+                    key={video.videoId}
+                    ref={(el) => {
+                      slideRefs.current[index] = el;
+                    }}
+                    data-index={index}
+                    className="flex h-full w-full snap-start snap-always flex-col bg-black"
+                  >
+                    {/* Pure YouTube iframe slot (ZERO overlays obstructing player controls) */}
+                    <div className="relative min-h-0 flex-1 overflow-hidden bg-black">
+                      {isActive && embedUrl ? (
+                        <iframe
+                          key={video.videoId}
+                          src={embedUrl}
+                          title={video.title}
+                          className="h-full w-full border-0"
+                          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                          allowFullScreen
+                          referrerPolicy="strict-origin-when-cross-origin"
+                          sandbox="allow-scripts allow-same-origin allow-presentation"
+                        />
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => scrollToIndex(index)}
+                          className="relative h-full w-full bg-black text-left"
+                          aria-label={`Reproducir ${video.title}`}
+                        >
+                          <img
+                            src={video.thumbnail}
+                            alt={video.title}
+                            className="h-full w-full object-cover opacity-80"
+                            loading="lazy"
+                          />
+                          <div className="absolute inset-0 flex items-center justify-center bg-black/25">
+                            <span className="flex h-14 w-14 items-center justify-center rounded-full bg-black/60 text-white backdrop-blur-sm">
+                              <Play className="ml-0.5 h-6 w-6 fill-white" />
+                            </span>
+                          </div>
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Clean metadata bar STRICTLY BELOW the YouTube iframe */}
+                    <div className="shrink-0 border-t border-white/10 bg-[#0E1118] px-3.5 py-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="truncate text-xs font-semibold text-white">
+                          {video.title}
+                        </p>
+                        {video.featured && (
+                          <span className="shrink-0 rounded bg-rose-600/20 px-1.5 py-0.5 text-[10px] font-bold uppercase text-rose-400">
+                            Destacado
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-0.5 truncate text-[11px] text-slate-400">
+                        @{video.channelTitle} · #{activeCategoryDef.label}
+                      </p>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+
+            {loadingMore && (
+              <div className="flex h-20 w-full items-center justify-center bg-black text-xs text-slate-400">
+                <Loader2 className="mr-2 h-4 w-4 animate-spin text-rose-500" />
+                Cargando más Shorts...
+              </div>
+            )}
+          </div>
+
+          {/* Right Action Rail (outside video frame, policy-safe & mobile friendly) */}
+          <div className="flex w-14 shrink-0 flex-col items-center justify-end gap-4 pb-3 sm:w-16">
+            {/* 12s Animated Circular Reward Timer */}
+            <div className="flex flex-col items-center">
+              <div
+                className="relative flex h-14 w-14 items-center justify-center rounded-full bg-[#131720] shadow-lg ring-1 ring-white/10"
+                title={
+                  limitReached
+                    ? 'Límite diario alcanzado'
+                    : isActiveRewarded
+                      ? 'Recompensa acreditada'
+                      : `Recompensa automática en ${secondsLeft}s`
+                }
+              >
+                <svg className="h-14 w-14 -rotate-90" viewBox="0 0 56 56" aria-hidden="true">
+                  <circle
+                    cx="28"
+                    cy="28"
+                    r={RING_RADIUS}
+                    fill="none"
+                    stroke="rgba(255,255,255,0.12)"
+                    strokeWidth="4"
+                  />
+                  <circle
+                    cx="28"
+                    cy="28"
+                    r={RING_RADIUS}
+                    fill="none"
+                    stroke={
+                      limitReached
+                        ? '#64748B'
+                        : isActiveRewarded
+                          ? '#10B981'
+                          : '#E11D48'
+                    }
+                    strokeWidth="4"
+                    strokeLinecap="round"
+                    strokeDasharray={RING_CIRCUMFERENCE}
+                    strokeDashoffset={limitReached ? RING_CIRCUMFERENCE : strokeDashoffset}
+                    className="transition-[stroke-dashoffset] duration-100 ease-linear"
+                  />
+                </svg>
+
+                <div className="absolute inset-0 flex flex-col items-center justify-center">
+                  {limitReached ? (
+                    <span className="text-[9px] font-bold uppercase text-slate-400">Tope</span>
+                  ) : isActiveRewarded ? (
+                    <Check className="h-5 w-5 text-emerald-400" />
+                  ) : claiming ? (
+                    <Loader2 className="h-4 w-4 animate-spin text-rose-400" />
+                  ) : (
+                    <>
+                      <span className="font-mono text-xs font-bold leading-none tabular-nums text-white">
+                        {secondsLeft}s
+                      </span>
+                      <span className="mt-0.5 text-[9px] font-semibold text-rose-400">
+                        +{AD_REWARD_POINTS}
+                      </span>
+                    </>
+                  )}
+                </div>
+              </div>
+              <span className="mt-1 font-mono text-[10px] font-semibold tabular-nums text-slate-400">
+                {adsWatchedToday}/{dailyLimit}
+              </span>
+            </div>
+
+            {/* Like Button */}
+            <button
+              type="button"
+              onClick={handleToggleLike}
+              disabled={!activeVideo}
+              aria-label={isActiveLiked ? 'Quitar me gusta' : 'Me gusta'}
+              className="flex flex-col items-center gap-1 text-slate-200 transition-transform active:scale-95 disabled:opacity-40"
+            >
+              <span
+                className={`flex h-11 w-11 items-center justify-center rounded-full bg-[#131720] ring-1 ring-white/10 transition-colors ${
+                  isActiveLiked ? 'text-rose-500' : 'text-white hover:bg-[#1E2433]'
+                }`}
+              >
+                <Heart className={`h-5 w-5 ${isActiveLiked ? 'fill-rose-500' : ''}`} />
+              </span>
+              <span className="text-[10px] font-semibold text-slate-400">
+                {isActiveLiked ? 'Te gusta' : 'Like'}
+              </span>
+            </button>
+
+            {/* Share Referral Button */}
+            <button
+              type="button"
+              onClick={() => void handleShareReferral()}
+              aria-label="Compartir enlace de referido"
+              className="flex flex-col items-center gap-1 text-slate-200 transition-transform active:scale-95"
+            >
+              <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[#131720] text-white ring-1 ring-white/10 transition-colors hover:bg-[#1E2433]">
+                <Share2 className="h-5 w-5" />
+              </span>
+              <span className="text-[10px] font-semibold text-slate-400">Compartir</span>
+            </button>
+
+            {/* Desktop Prev / Next Controls */}
+            <div className="hidden flex-col gap-1.5 pt-2 sm:flex">
+              <button
+                type="button"
+                onClick={() => scrollToIndex(activeIndex - 1)}
+                disabled={activeIndex <= 0}
+                aria-label="Short anterior"
+                className="flex h-10 w-10 items-center justify-center rounded-full bg-[#131720] text-slate-200 ring-1 ring-white/10 hover:bg-[#1E2433] disabled:opacity-30"
+              >
+                <ChevronUp className="h-5 w-5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => scrollToIndex(activeIndex + 1)}
+                disabled={activeIndex >= videos.length - 1}
+                aria-label="Siguiente Short"
+                className="flex h-10 w-10 items-center justify-center rounded-full bg-[#131720] text-slate-200 ring-1 ring-white/10 hover:bg-[#1E2433] disabled:opacity-30"
+              >
+                <ChevronDown className="h-5 w-5" />
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Desktop Companion Panel (Wallet + Sponsored/Banner slot OUTSIDE the video player) */}
+        <aside className="hidden h-full w-80 shrink-0 flex-col gap-4 overflow-y-auto py-1 xl:flex">
+          {/* Live Balance Card */}
+          <div className="rounded-2xl border border-white/10 bg-[#131720] p-5">
+            <p className="text-xs font-semibold text-slate-400">Tu saldo en tiempo real</p>
+            <div className="mt-1.5 flex items-baseline gap-2">
+              <span className="font-mono text-3xl font-bold tabular-nums text-white">
+                {formatPoints(profile.puntos)}
+              </span>
+              <span className="text-xs font-semibold text-slate-400">pts</span>
+            </div>
+            <p className="mt-1 font-mono text-xs tabular-nums text-emerald-400">
+              ${formatUsd(usdBalance)} USD · Meta ${formatUsd(config.minimo_retiro_usd)}
+            </p>
+            <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-white/10">
+              <div
+                className={`h-full rounded-full transition-all duration-300 ${
+                  usdBalance >= config.minimo_retiro_usd ? 'bg-emerald-500' : 'bg-rose-600'
+                }`}
+                style={{ width: `${withdrawProgress}%` }}
+              />
+            </div>
+
+            <div className="mt-4 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={onGoEarn}
+                className="flex h-10 items-center justify-center gap-1.5 rounded-xl bg-rose-600 text-xs font-semibold text-white hover:bg-rose-700"
+              >
+                <Gift className="h-3.5 w-3.5" />
+                Ganar más
+              </button>
+              <button
+                type="button"
+                onClick={onGoWithdraw}
+                className="flex h-10 items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/5 text-xs font-semibold text-white hover:bg-white/10"
+              >
+                <Wallet className="h-3.5 w-3.5" />
+                Retirar
+              </button>
+            </div>
+          </div>
+
+          {/* Policy-compliant Sponsored Banner Slot strictly OUTSIDE the video frame */}
+          <div className="rounded-2xl border border-amber-500/25 bg-gradient-to-br from-amber-500/10 to-rose-600/10 p-4">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-amber-400">
+              Espacio de bonos y anuncios
+            </p>
+            <p className="mt-1 text-sm font-bold text-white">
+              {limitReached
+                ? 'Límite diario de Shorts alcanzado'
+                : `Gana +${AD_REWARD_POINTS} pts cada ${SHORT_REWARD_DURATION_SECONDS}s`}
+            </p>
+            <p className="mt-1 text-xs leading-relaxed text-slate-300">
+              Llevas{' '}
+              <span className="font-mono font-semibold text-white">
+                {adsWatchedToday}/{dailyLimit}
+              </span>{' '}
+              recompensas hoy. Completa tareas rápidas y encuestas en Ganar para sumar más.
+            </p>
+            <button
+              type="button"
+              onClick={onGoEarn}
+              className="mt-3 h-9 w-full rounded-xl bg-white/10 text-xs font-semibold text-white hover:bg-white/20"
+            >
+              Abrir Centro de Tareas
+            </button>
+          </div>
+
+          {/* Compact History Preview */}
+          <div className="rounded-2xl border border-white/10 bg-[#131720] p-4">
+            <div className="flex items-center justify-between">
+              <h2 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-300">
+                <History className="h-3.5 w-3.5 text-slate-400" />
+                Actividad reciente
+              </h2>
+              <button
+                type="button"
+                onClick={() => setActivityOpen(true)}
+                className="text-[11px] font-semibold text-rose-400 hover:text-rose-300"
+              >
+                Ver todo
+              </button>
+            </div>
+            {history.length === 0 ? (
+              <p className="mt-3 text-xs text-slate-500">Sin movimientos recientes.</p>
+            ) : (
+              <ul className="mt-2.5 divide-y divide-white/5">
+                {history.slice(0, 4).map((item) => (
+                  <li key={item.id} className="flex items-center justify-between gap-2 py-2">
+                    <div className="min-w-0">
+                      <p className="truncate text-xs text-slate-200">{item.descripcion}</p>
+                      <p className="text-[10px] text-slate-500">{formatDate(item.created_at)}</p>
+                    </div>
+                    <span
+                      className={`shrink-0 font-mono text-xs font-semibold tabular-nums ${
+                        item.puntos >= 0 ? 'text-emerald-400' : 'text-slate-400'
+                      }`}
+                    >
+                      {item.puntos >= 0 ? '+' : ''}
+                      {formatPoints(item.puntos)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </aside>
+      </div>
+
+      {/* Activity & Withdrawals Slide-up Drawer */}
+      {activityOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 backdrop-blur-sm sm:items-center sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Historial de puntos y retiros"
+        >
+          <div className="animate-slide-up max-h-[82dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-white/10 bg-[#131720] p-5 text-white sm:rounded-2xl">
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-bold">Actividad y Retiros</h2>
+              <button
+                type="button"
+                onClick={() => setActivityOpen(false)}
+                aria-label="Cerrar"
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-slate-200 hover:bg-white/20"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="mt-4 grid grid-cols-3 divide-x divide-white/10 rounded-xl bg-white/5 p-3 text-center">
+              <div>
+                <p className="text-[11px] text-slate-400">Saldo</p>
+                <p className="mt-0.5 font-mono text-sm font-bold text-white">
+                  {formatPoints(profile.puntos)}
+                </p>
+              </div>
+              <div>
+                <p className="text-[11px] text-slate-400">Racha</p>
+                <p className="mt-0.5 font-mono text-sm font-bold text-white">
+                  {profile.racha_dias} d
+                </p>
+              </div>
+              <div>
+                <p className="text-[11px] text-slate-400">Shorts hoy</p>
+                <p className="mt-0.5 font-mono text-sm font-bold text-rose-400">
+                  {adsWatchedToday}/{dailyLimit}
+                </p>
+              </div>
+            </div>
+
+            <h3 className="mt-5 text-xs font-bold uppercase tracking-wider text-slate-400">
+              Historial de puntos
+            </h3>
+            {history.length === 0 ? (
+              <p className="mt-2 text-xs text-slate-500">Aún no tienes movimientos.</p>
+            ) : (
+              <ul className="mt-2 divide-y divide-white/5">
+                {history.slice(0, 10).map((item) => (
+                  <li key={item.id} className="flex items-center justify-between gap-2 py-2.5">
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-medium text-slate-100">
+                        {item.descripcion}
+                      </p>
+                      <p className="text-[11px] text-slate-500">
+                        {item.tipo} · {formatDate(item.created_at)}
+                      </p>
+                    </div>
+                    <span
+                      className={`shrink-0 font-mono text-xs font-semibold tabular-nums ${
+                        item.puntos >= 0 ? 'text-emerald-400' : 'text-slate-400'
+                      }`}
+                    >
+                      {item.puntos >= 0 ? '+' : ''}
+                      {formatPoints(item.puntos)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            <h3 className="mt-5 text-xs font-bold uppercase tracking-wider text-slate-400">
+              Estado de retiros
+            </h3>
+            {withdrawals.length === 0 ? (
+              <p className="mt-2 text-xs text-slate-500">No has solicitado retiros aún.</p>
+            ) : (
+              <ul className="mt-2 divide-y divide-white/5">
+                {withdrawals.slice(0, 6).map((w) => {
+                  const st = withdrawalLabel(w.estado);
+                  return (
+                    <li key={w.id} className="flex items-center justify-between gap-2 py-2.5">
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-medium text-slate-100">
+                          {w.email_paypal}
+                        </p>
+                        <p className="text-[11px] text-slate-500">
+                          {formatDate(w.created_at)} ·{' '}
+                          <span className={`font-semibold ${st.className}`}>{st.text}</span>
+                        </p>
+                      </div>
+                      <span className="shrink-0 font-mono text-xs font-semibold text-white">
+                        ${formatUsd(Number(w.monto_usd))}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
