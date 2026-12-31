@@ -13,6 +13,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { ProfileVerifyModal, SurveyModal } from './TaskSurveyModal';
 import { safeHttpUrl, safeHttpsUrl } from '../lib/supabase';
 import {
   AD_DURATION_SECONDS,
@@ -30,6 +31,8 @@ import {
 } from '../types';
 
 const ENV_OFFERWALL_URL = (import.meta.env.VITE_OFFERWALL_URL ?? '').trim();
+const EXTERNAL_TASK_VERIFY_SECONDS = 30;
+const INTERNAL_TASK_VERIFY_SECONDS = 10;
 
 interface EarnScreenProps {
   profile: Perfil;
@@ -98,8 +101,13 @@ export function EarnScreen({
   const [adCrediting, setAdCrediting] = useState(false);
   const adCompletedRef = useRef(false);
 
-  // Track tasks whose required sponsored link has been opened
-  const [openedTaskKeys, setOpenedTaskKeys] = useState<string[]>([]);
+  // Track mandatory verification countdown end timestamps (ms) per task_key
+  const [taskTimerEnds, setTaskTimerEnds] = useState<Record<string, number>>({});
+  // Track completed prerequisite actions (e.g., referral share copied)
+  const [verifiedActionKeys, setVerifiedActionKeys] = useState<string[]>([]);
+  // Interactive modals for survey and profile security tasks
+  const [activeSurveyTask, setActiveSurveyTask] = useState<Tarea | null>(null);
+  const [activeProfileTask, setActiveProfileTask] = useState<Tarea | null>(null);
 
   // Integrated Offerwall selector
   const [offerwallProvider, setOfferwallProvider] = useState<'bitlabs' | 'adgate' | 'custom'>('bitlabs');
@@ -201,6 +209,9 @@ export function EarnScreen({
         onToast('Código de invitación copiado');
       } else {
         setCopiedLink(true);
+        setVerifiedActionKeys((prev) =>
+          prev.includes('compartir_codigo') ? prev : [...prev, 'compartir_codigo']
+        );
         window.setTimeout(() => setCopiedLink(false), 1800);
         onToast('Enlace único de referido copiado');
       }
@@ -211,11 +222,21 @@ export function EarnScreen({
 
   const handleShareReferral = () => {
     const text = `Únete a VibeRush con mi enlace y gana ${REFERRAL_REWARD_POINTS} puntos de bienvenida.`;
+    setVerifiedActionKeys((prev) =>
+      prev.includes('compartir_codigo') ? prev : [...prev, 'compartir_codigo']
+    );
     if (navigator.share) {
       navigator.share({ title: 'VibeRush', text, url: referralLink }).catch(() => {});
     } else {
       void handleCopyText(referralLink, 'link');
     }
+  };
+
+  const startTaskTimer = (taskKey: string, durationSeconds: number) => {
+    setTaskTimerEnds((prev) => ({
+      ...prev,
+      [taskKey]: Date.now() + durationSeconds * 1000,
+    }));
   };
 
   const handleRedeem = async (e: React.FormEvent) => {
@@ -477,11 +498,30 @@ export function EarnScreen({
             {sortedTasks.map((task) => {
               const done = completedTaskKeys.includes(task.tarea_key);
               const isBusy = busyKey === task.tarea_key;
+              const isSurveyTask = task.tarea_key === 'encuesta_rapida';
+              const isProfileTask = task.tarea_key === 'verificar_perfil';
+              const isShareTask = task.tarea_key === 'compartir_codigo';
               const isSponsoredTask = task.tarea_key === 'explorar_ofertas';
+
               const externalUrl = isSponsoredTask
                 ? safeHttpUrl(task.url_externa) ?? SPONSORED_DIRECT_URL
                 : safeHttpUrl(task.url_externa);
-              const hasOpenedLink = !isSponsoredTask || openedTaskKeys.includes(task.tarea_key);
+
+              // Mandatory verification timer state
+              const timerEnd = taskTimerEnds[task.tarea_key];
+              const timerStarted = typeof timerEnd === 'number';
+              const secondsLeft = timerStarted
+                ? Math.max(0, Math.ceil((timerEnd - nowMs) / 1000))
+                : 0;
+              const timerTotal = externalUrl
+                ? EXTERNAL_TASK_VERIFY_SECONDS
+                : INTERNAL_TASK_VERIFY_SECONDS;
+              const timerFinished = timerStarted && secondsLeft === 0;
+              const timerProgress = timerStarted
+                ? Math.min(100, ((timerTotal - secondsLeft) / timerTotal) * 100)
+                : 0;
+
+              const shareVerified = verifiedActionKeys.includes('compartir_codigo');
 
               return (
                 <article
@@ -505,57 +545,161 @@ export function EarnScreen({
                     <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
                       {task.descripcion}
                     </p>
-                    {isSponsoredTask && !done && !hasOpenedLink && (
-                      <p className="mt-2 text-[11px] font-medium text-amber-600 dark:text-amber-400">
-                        Abre la campaña patrocinada primero para desbloquear la recompensa.
-                      </p>
+
+                    {/* Helper text describing required verification */}
+                    {!done && (
+                      <div className="mt-2.5">
+                        {isSurveyTask && (
+                          <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                            Requiere responder 3 preguntas rápidas.
+                          </p>
+                        )}
+                        {isProfileTask && (
+                          <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                            Revisa y confirma el estado de tu cuenta.
+                          </p>
+                        )}
+                        {isShareTask && !shareVerified && (
+                          <p className="text-[11px] font-medium text-amber-600 dark:text-amber-400">
+                            Comparte o copia tu enlace de invitación para desbloquear.
+                          </p>
+                        )}
+                        {externalUrl && !timerStarted && (
+                          <p className="text-[11px] font-medium text-amber-600 dark:text-amber-400">
+                            Al iniciar se abrirá el enlace y comenzará verificación de {EXTERNAL_TASK_VERIFY_SECONDS}s.
+                          </p>
+                        )}
+                        {timerStarted && !timerFinished && (
+                          <div className="space-y-1.5">
+                            <p className="flex items-center justify-between text-[11px] font-semibold text-rose-600 dark:text-rose-400">
+                              <span>Verificando tarea...</span>
+                              <span className="font-mono tabular-nums">{secondsLeft}s</span>
+                            </p>
+                            <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                              <div
+                                className="h-full rounded-full bg-rose-600 transition-all duration-300"
+                                style={{ width: `${timerProgress}%` }}
+                              />
+                            </div>
+                          </div>
+                        )}
+                      </div>
                     )}
                   </div>
 
                   <div className="mt-4 flex gap-2">
-                    {externalUrl && (
-                      <a
-                        href={externalUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        onClick={() => {
-                          if (!openedTaskKeys.includes(task.tarea_key)) {
-                            setOpenedTaskKeys((prev) => [...prev, task.tarea_key]);
-                          }
-                        }}
-                        className={`flex h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-xs font-semibold transition-colors ${
-                          isSponsoredTask && !done && !hasOpenedLink
-                            ? 'flex-1 bg-rose-600 text-white hover:bg-rose-700'
-                            : 'border border-slate-200 text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800'
-                        }`}
+                    {done ? (
+                      <div className="flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-50 text-xs font-semibold text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
+                        <Check className="h-3.5 w-3.5" />
+                        Completada
+                      </div>
+                    ) : isSurveyTask ? (
+                      <button
+                        type="button"
+                        disabled={isBusy || profile.bloqueado}
+                        onClick={() => setActiveSurveyTask(task)}
+                        className="flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-rose-600 px-4 text-xs font-semibold text-white transition-colors hover:bg-rose-700 disabled:opacity-60"
                       >
-                        <ExternalLink className="h-3.5 w-3.5" />
-                        {isSponsoredTask && !done && !hasOpenedLink ? 'Abrir campaña' : 'Abrir'}
-                      </a>
-                    )}
-                    <button
-                      type="button"
-                      disabled={done || isBusy || profile.bloqueado || !hasOpenedLink}
-                      onClick={() => void onCompleteTask(task.tarea_key, task.titulo)}
-                      className={`flex h-10 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-4 text-xs font-semibold transition-colors ${
-                        done
-                          ? 'cursor-default bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
-                          : !hasOpenedLink
-                            ? 'cursor-not-allowed bg-slate-100 text-slate-400 dark:bg-slate-800 dark:text-slate-500'
-                            : 'bg-rose-600 text-white hover:bg-rose-700 disabled:opacity-60'
-                      }`}
-                    >
-                      {done ? (
-                        <>
-                          <Check className="h-3.5 w-3.5" />
-                          Completada
-                        </>
-                      ) : isBusy ? (
-                        'Guardando...'
+                        Responder encuesta
+                      </button>
+                    ) : isProfileTask ? (
+                      <button
+                        type="button"
+                        disabled={isBusy || profile.bloqueado}
+                        onClick={() => setActiveProfileTask(task)}
+                        className="flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-rose-600 px-4 text-xs font-semibold text-white transition-colors hover:bg-rose-700 disabled:opacity-60"
+                      >
+                        Revisar perfil
+                      </button>
+                    ) : isShareTask && !externalUrl ? (
+                      shareVerified ? (
+                        <button
+                          type="button"
+                          disabled={isBusy || profile.bloqueado}
+                          onClick={() => void onCompleteTask(task.tarea_key, task.titulo)}
+                          className="flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-60"
+                        >
+                          {isBusy ? 'Acreditando...' : 'Reclamar recompensa'}
+                        </button>
                       ) : (
-                        'Completar'
-                      )}
-                    </button>
+                        <button
+                          type="button"
+                          disabled={profile.bloqueado}
+                          onClick={handleShareReferral}
+                          className="flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-rose-600 px-4 text-xs font-semibold text-white transition-colors hover:bg-rose-700 disabled:opacity-60"
+                        >
+                          <Share2 className="h-3.5 w-3.5" />
+                          Compartir enlace
+                        </button>
+                      )
+                    ) : externalUrl ? (
+                      !timerStarted ? (
+                        <a
+                          href={externalUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={() => startTaskTimer(task.tarea_key, EXTERNAL_TASK_VERIFY_SECONDS)}
+                          className="flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-rose-600 px-4 text-xs font-semibold text-white transition-colors hover:bg-rose-700"
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" />
+                          Iniciar tarea
+                        </a>
+                      ) : !timerFinished ? (
+                        <>
+                          <a
+                            href={externalUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="flex h-10 items-center justify-center gap-1 rounded-xl border border-slate-200 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                            aria-label="Reabrir enlace"
+                          >
+                            <ExternalLink className="h-3.5 w-3.5" />
+                          </a>
+                          <button
+                            type="button"
+                            disabled
+                            className="flex h-10 flex-1 cursor-not-allowed items-center justify-center gap-1.5 rounded-xl bg-slate-100 px-4 font-mono text-xs font-semibold tabular-nums text-slate-500 dark:bg-slate-800 dark:text-slate-400"
+                          >
+                            Espera {secondsLeft}s
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={isBusy || profile.bloqueado}
+                          onClick={() => void onCompleteTask(task.tarea_key, task.titulo)}
+                          className="flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-60"
+                        >
+                          {isBusy ? 'Acreditando...' : 'Reclamar recompensa'}
+                        </button>
+                      )
+                    ) : !timerStarted ? (
+                      <button
+                        type="button"
+                        disabled={profile.bloqueado}
+                        onClick={() => startTaskTimer(task.tarea_key, INTERNAL_TASK_VERIFY_SECONDS)}
+                        className="flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-rose-600 px-4 text-xs font-semibold text-white transition-colors hover:bg-rose-700 disabled:opacity-60"
+                      >
+                        Iniciar tarea ({INTERNAL_TASK_VERIFY_SECONDS}s)
+                      </button>
+                    ) : !timerFinished ? (
+                      <button
+                        type="button"
+                        disabled
+                        className="flex h-10 w-full cursor-not-allowed items-center justify-center gap-1.5 rounded-xl bg-slate-100 px-4 font-mono text-xs font-semibold tabular-nums text-slate-500 dark:bg-slate-800 dark:text-slate-400"
+                      >
+                        Verificando {secondsLeft}s...
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={isBusy || profile.bloqueado}
+                        onClick={() => void onCompleteTask(task.tarea_key, task.titulo)}
+                        className="flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-60"
+                      >
+                        {isBusy ? 'Acreditando...' : 'Reclamar recompensa'}
+                      </button>
+                    )}
                   </div>
                 </article>
               );
@@ -815,6 +959,33 @@ export function EarnScreen({
             </p>
           </div>
         </div>
+      )}
+
+      {/* Interactive 3-question survey modal */}
+      {activeSurveyTask && (
+        <SurveyModal
+          rewardPoints={activeSurveyTask.recompensa_puntos}
+          submitting={busyKey === activeSurveyTask.tarea_key}
+          onClose={() => setActiveSurveyTask(null)}
+          onSubmit={async () => {
+            await onCompleteTask(activeSurveyTask.tarea_key, activeSurveyTask.titulo);
+            setActiveSurveyTask(null);
+          }}
+        />
+      )}
+
+      {/* Profile security review verification modal */}
+      {activeProfileTask && (
+        <ProfileVerifyModal
+          profile={profile}
+          rewardPoints={activeProfileTask.recompensa_puntos}
+          submitting={busyKey === activeProfileTask.tarea_key}
+          onClose={() => setActiveProfileTask(null)}
+          onSubmit={async () => {
+            await onCompleteTask(activeProfileTask.tarea_key, activeProfileTask.titulo);
+            setActiveProfileTask(null);
+          }}
+        />
       )}
     </div>
   );
