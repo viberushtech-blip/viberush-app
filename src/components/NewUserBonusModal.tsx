@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ArrowRight,
   Check,
-  Clock,
+  ChevronLeft,
+  ChevronsRight,
   ExternalLink,
-  Gift,
+  HelpCircle,
   Lock,
-  Play,
   ShieldCheck,
   Users,
+  Video,
   X,
 } from 'lucide-react';
 import { PiggyBankSvg } from './RewardArtwork';
@@ -64,6 +64,7 @@ export function NewUserBonusModal({
   onClaimPiggyPhase,
 }: NewUserBonusModalProps) {
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [showHelp, setShowHelp] = useState(false);
 
   // Mandatory 15-second Monetag verification timer inside modal
   const [adTimerActive, setAdTimerActive] = useState(false);
@@ -131,8 +132,14 @@ export function NewUserBonusModal({
   const req3Done = offersOrReferralsCount >= activePhase.offersOrReferralsTarget;
 
   const completedCount = (req1Done ? 1 : 0) + (req2Done ? 1 : 0) + (req3Done ? 1 : 0);
-  const allComplete = allPhasesDone || completedCount === 3;
   const progressPct = allPhasesDone ? 100 : Math.round((completedCount / 3) * 100);
+
+  const req1Pct = Math.min(100, Math.round((shortsCountToday / activePhase.shortsTarget) * 100));
+  const req2Pct = Math.min(100, Math.round((bonusAdsWatched / activePhase.adsTarget) * 100));
+  const req3Pct = Math.min(
+    100,
+    Math.round((offersOrReferralsCount / activePhase.offersOrReferralsTarget) * 100)
+  );
 
   const handlePrimaryClick = async () => {
     if (allPhasesDone || submitting || profile.bloqueado) return;
@@ -150,226 +157,277 @@ export function NewUserBonusModal({
       aria-modal="true"
       aria-labelledby="new-user-bonus-title"
     >
-      <div className="animate-slide-up max-h-[93vh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-[#F4F3FA] shadow-2xl dark:bg-[#0E111B] sm:rounded-3xl">
-        {/* 1. Vibrant Blue-Violet Header with Golden Piggy Bank */}
-        <div className="relative overflow-hidden bg-gradient-to-br from-[#2E1065] via-[#4F46E5] to-[#7C3AED] px-5 pb-6 pt-5 text-white sm:px-6">
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -right-14 -top-14 h-48 w-48 rounded-full bg-fuchsia-400/25 blur-2xl"
-          />
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -left-12 bottom-6 h-40 w-40 rounded-full bg-sky-400/20 blur-2xl"
-          />
+      {/* Screenshot 1 visual clone: vibrant electric blue-violet fading into soft periwinkle */}
+      <div className="animate-slide-up relative max-h-[95vh] w-full max-w-[460px] overflow-y-auto rounded-t-[28px] bg-gradient-to-b from-[#1D2BFF] via-[#7A8BFF] via-[42%] to-[#DBE6FF] shadow-2xl sm:rounded-[30px]">
+        {/* Ambient luminous clouds behind piggy bank */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -left-12 top-24 h-44 w-44 rounded-full bg-white/25 blur-3xl"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-10 top-20 h-48 w-48 rounded-full bg-indigo-200/35 blur-3xl"
+        />
 
-          <div className="relative flex items-start justify-between gap-3">
-            <div className="w-10 shrink-0" aria-hidden="true" />
-            <div className="min-w-0 text-center">
-              <p className="text-[11px] font-semibold tracking-wide text-indigo-100/90">
-                {allPhasesDone
-                  ? '3 fases completadas'
-                  : `Fase ${activePhase.fase} de 3 · Recompensa progresiva`}
-              </p>
-              <h2
-                id="new-user-bonus-title"
-                className="mt-0.5 text-xl font-extrabold tracking-tight sm:text-2xl"
+        {/* Top Bar: Back arrow left, Title centered, Help (?) right */}
+        <header className="relative flex items-center justify-between px-4 pb-1 pt-4 text-white sm:px-5">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Volver"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/10 text-white transition-colors hover:bg-white/20"
+          >
+            <ChevronLeft className="h-6 w-6" />
+          </button>
+
+          <h2
+            id="new-user-bonus-title"
+            className="truncate px-2 text-center text-[15px] font-extrabold tracking-tight text-white drop-shadow-sm sm:text-base"
+          >
+            Recompensa Exclusiva Nuevo Usuario
+          </h2>
+
+          <button
+            type="button"
+            onClick={() => setShowHelp((v) => !v)}
+            aria-label="Reglas de la alcancía"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/10 text-white transition-colors hover:bg-white/20"
+          >
+            <HelpCircle className="h-5 w-5" />
+          </button>
+        </header>
+
+        {/* Inline help card toggled by (?) */}
+        {showHelp && (
+          <div className="relative mx-4 mt-2 rounded-2xl border border-white/40 bg-white/95 p-3.5 text-xs leading-relaxed text-slate-700 shadow-lg backdrop-blur-md">
+            <div className="flex items-start justify-between gap-2">
+              <p className="font-extrabold text-indigo-700">¿Cómo funciona la Alcancía?</p>
+              <button
+                type="button"
+                onClick={() => setShowHelp(false)}
+                aria-label="Cerrar ayuda"
+                className="text-slate-400 hover:text-slate-600"
               >
-                Alcancía de Recompensas
-              </h2>
+                <X className="h-4 w-4" />
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Cerrar alcancía"
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/15 text-white transition-colors hover:bg-white/25"
-            >
-              <X className="h-5 w-5" />
-            </button>
+            <p className="mt-1">
+              Completa las 3 tareas de cada fase antes de que el reloj llegue a{' '}
+              <span className="font-mono font-bold text-rose-600">00:00:00</span>. Al acreditar,
+              los puntos se suman directo a tu saldo real para retirar por PayPal al llegar a $5.00
+              USD y se desbloquea la siguiente fase ($1 → $3 → $5).
+            </p>
+          </div>
+        )}
+
+        {/* Giant Central Translucent Golden Piggy Bank */}
+        <div className="relative flex flex-col items-center px-4 pt-1">
+          <div className="animate-bonus-float relative z-10 -mb-7">
+            <PiggyBankSvg
+              label={allPhasesDone ? '✓' : `$ ${activePhase.usd}`}
+              className="h-48 w-64 drop-shadow-[0_14px_24px_rgba(30,27,75,0.28)] sm:h-52 sm:w-72"
+            />
           </div>
 
-          {/* Central Golden Piggy Bank Illustration */}
-          <div className="relative mt-2 flex flex-col items-center">
-            <div className="animate-bonus-float">
-              <PiggyBankSvg
-                label={allPhasesDone ? '✓' : `$${activePhase.usd}`}
-                className="h-36 w-52 drop-shadow-xl sm:h-40 sm:w-56"
-              />
-            </div>
-
-            {/* Wide Coral-Pink Main Action Button: Crediting Directly to Balance */}
+          {/* White wave arch cradling the wide glossy coral-pink pill CTA */}
+          <div className="relative z-20 w-full rounded-t-[36px] bg-gradient-to-b from-white/95 to-white px-4 pb-4 pt-4 shadow-[0_-6px_22px_rgba(99,102,241,0.18)]">
             <button
               type="button"
               disabled={allPhasesDone || submitting || profile.bloqueado}
               onClick={() => void handlePrimaryClick()}
-              className="mt-2 flex min-h-[52px] w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#FF5F6D] via-[#FF2E63] to-[#E11D48] px-5 py-3.5 text-center text-sm font-extrabold text-white shadow-lg shadow-rose-950/30 transition-transform hover:brightness-105 active:scale-[0.98] disabled:opacity-70"
+              className="relative flex min-h-[54px] w-full items-center justify-center overflow-hidden rounded-full bg-gradient-to-r from-[#FF8C61] via-[#FF3D6E] to-[#F91B62] px-5 py-3 text-center text-sm font-extrabold text-white shadow-[0_8px_20px_rgba(249,27,98,0.38)] ring-2 ring-[#FFE4E6] transition-transform hover:brightness-105 active:scale-[0.98] disabled:opacity-75"
             >
-              <Gift className="h-4 w-4 shrink-0" />
-              {allPhasesDone
-                ? '¡Completaste las 3 fases ($9.00 USD)!'
-                : submitting
-                  ? 'Acreditando a tu saldo...'
-                  : `Acreditar $${formatUsd(activePhase.usd)} USD (+${formatPoints(activePhase.points)} pts) a mi Saldo`}
+              {/* Glossy top sheen matching Screenshot 1 */}
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-4 top-1 h-3 rounded-full bg-white/30 blur-[2px]"
+              />
+              <span className="relative leading-tight">
+                {allPhasesDone
+                  ? '¡Completaste las 3 fases ($9.00 USD)!'
+                  : submitting
+                    ? 'Acreditando a tu saldo...'
+                    : `Acreditar $${formatUsd(activePhase.usd)} USD (+${formatPoints(activePhase.points)} pts) a mi Saldo`}
+              </span>
             </button>
-
-            {!allPhasesDone && (
-              <p className="mt-2 text-center text-[11px] font-medium text-indigo-100/90">
-                {allComplete
-                  ? '¡Fase lista! Toca el botón para sumar los puntos directo a tu saldo.'
-                  : `Suma puntos a tu saldo y retira por PayPal al llegar a $5.00 USD.`}
-              </p>
-            )}
           </div>
         </div>
 
-        {/* Body */}
-        <div className="space-y-4 p-5 sm:p-6">
-          {/* 2. Row of 3 Progressive Phase Cards Connected with Arrows */}
-          <div className="grid grid-cols-[1fr_auto_1fr_auto_1fr] items-center gap-1.5 sm:gap-2">
-            {PIGGY_BANK_PHASES.map((phase, idx) => {
-              const isCompleted = currentPhaseNumber > phase.fase;
-              const isActive = !allPhasesDone && currentPhaseNumber === phase.fase;
-              const isLocked = currentPhaseNumber < phase.fase;
+        {/* Lower Soft Periwinkle Body with Two White Rounded Cards */}
+        <div className="space-y-4 px-4 pb-6 pt-3">
+          {/* Card 1: 3 Pink Envelope Phase Boxes connected by >> + Live Countdown */}
+          <section className="rounded-3xl bg-white p-4 shadow-[0_8px_24px_rgba(79,70,229,0.1)]">
+            <div className="grid grid-cols-[1fr_auto_1fr_auto_1fr] items-center gap-1.5 sm:gap-2">
+              {PIGGY_BANK_PHASES.map((phase, idx) => {
+                const isCompleted = currentPhaseNumber > phase.fase;
+                const isActive = !allPhasesDone && currentPhaseNumber === phase.fase;
+                const isLocked = currentPhaseNumber < phase.fase;
 
-              return (
-                <div key={phase.fase} className="contents">
-                  <div
-                    className={`relative flex flex-col items-center justify-center rounded-2xl px-2 py-3 text-center transition-all ${
-                      isActive
-                        ? 'bg-gradient-to-br from-[#FF5F6D] via-[#FF2E63] to-[#E11D48] text-white shadow-md'
-                        : isCompleted
-                          ? 'border border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300'
-                          : 'border border-slate-200 bg-white text-slate-400 dark:border-slate-800 dark:bg-[#161B2B] dark:text-slate-500'
-                    }`}
-                  >
-                    {isLocked && (
-                      <Lock
-                        className="absolute right-2 top-2 h-3 w-3 text-slate-400"
-                        aria-hidden="true"
-                      />
-                    )}
-                    {isCompleted && (
-                      <Check
-                        className="absolute right-2 top-2 h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400"
-                        aria-hidden="true"
-                      />
-                    )}
-                    <span className="font-mono text-2xl font-extrabold leading-none tabular-nums">
-                      ${phase.usd}
-                    </span>
-                    <span
-                      className={`mt-1.5 whitespace-nowrap text-[10px] font-bold sm:text-[11px] ${
+                return (
+                  <div key={phase.fase} className="contents">
+                    <div
+                      className={`relative flex h-[86px] flex-col items-center justify-between overflow-visible rounded-2xl px-1.5 py-2.5 text-center transition-all ${
                         isActive
-                          ? 'text-rose-50'
+                          ? 'bg-gradient-to-b from-[#FF2A62] via-[#FF4D77] to-[#FF7B93] text-white shadow-md shadow-rose-500/25'
                           : isCompleted
-                            ? 'text-emerald-700 dark:text-emerald-300'
-                            : 'text-slate-500 dark:text-slate-400'
+                            ? 'bg-gradient-to-b from-emerald-500 to-teal-500 text-white shadow-sm'
+                            : 'bg-gradient-to-b from-[#FF4F79]/90 via-[#FF6F8F]/90 to-[#FF8EA5]/90 text-white/95'
                       }`}
                     >
-                      {isCompleted
-                        ? 'Acreditada'
-                        : isActive
-                          ? allComplete
-                            ? '¡Lista!'
-                            : 'En progreso'
-                          : `Fase ${phase.fase}`}
-                    </span>
-                    <span
-                      className={`mt-0.5 font-mono text-[9px] tabular-nums ${
-                        isActive ? 'text-white/85' : 'opacity-75'
-                      }`}
-                    >
-                      +{formatPoints(phase.points)}
-                    </span>
+                      {/* Curved golden ribbon smile across envelope card */}
+                      <svg
+                        viewBox="0 0 100 18"
+                        preserveAspectRatio="none"
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-x-0 top-[44%] h-4 w-full"
+                      >
+                        <path
+                          d="M0 2 Q50 18 100 2"
+                          fill="none"
+                          stroke={isCompleted ? '#A7F3D0' : '#FDE047'}
+                          strokeWidth="3.2"
+                          strokeOpacity="0.88"
+                        />
+                      </svg>
+
+                      {/* Top-right red circular padlock badge (green check when done) */}
+                      {isLocked && (
+                        <span className="absolute -right-1.5 -top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-[#FF1F5A] text-white shadow-sm ring-2 ring-white">
+                          <Lock className="h-3 w-3" strokeWidth={2.6} />
+                        </span>
+                      )}
+                      {isCompleted && (
+                        <span className="absolute -right-1.5 -top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-emerald-500 text-white shadow-sm ring-2 ring-white">
+                          <Check className="h-3.5 w-3.5" strokeWidth={3} />
+                        </span>
+                      )}
+
+                      <span className="relative font-mono text-xl font-black leading-none tracking-tight tabular-nums sm:text-[22px]">
+                        $ {phase.usd}
+                      </span>
+                      <span className="relative whitespace-nowrap text-[10px] font-bold tracking-tight text-white/95 sm:text-[11px]">
+                        {isCompleted
+                          ? 'Acreditada'
+                          : isActive
+                            ? completedCount === 3
+                              ? '¡Lista!'
+                              : 'En progreso'
+                            : `Fase ${phase.fase}`}
+                      </span>
+                    </div>
+
+                    {idx < PIGGY_BANK_PHASES.length - 1 && (
+                      <ChevronsRight
+                        className="h-4 w-4 shrink-0 text-rose-400"
+                        aria-hidden="true"
+                      />
+                    )}
                   </div>
+                );
+              })}
+            </div>
 
-                  {idx < PIGGY_BANK_PHASES.length - 1 && (
-                    <ArrowRight
-                      className="h-4 w-4 shrink-0 text-slate-400 dark:text-slate-500"
-                      aria-hidden="true"
-                    />
-                  )}
+            {/* Live countdown clock: Tiempo límite: [23] : [57] : [12] */}
+            <div className="mt-4 flex items-center justify-center gap-1.5 text-xs font-semibold text-slate-500">
+              <span>{allPhasesDone ? 'Estado:' : 'Tiempo límite:'}</span>
+              {allPhasesDone ? (
+                <span className="rounded-md bg-emerald-50 px-2.5 py-1 font-mono text-xs font-extrabold text-emerald-700">
+                  3 fases acreditadas
+                </span>
+              ) : (
+                <div className="flex items-center gap-1 font-mono text-xs font-extrabold tabular-nums text-[#E11D48]">
+                  <span className="min-w-[28px] rounded-md bg-[#FFE7EA] px-1.5 py-1 text-center">
+                    {hrs}
+                  </span>
+                  <span>:</span>
+                  <span className="min-w-[28px] rounded-md bg-[#FFE7EA] px-1.5 py-1 text-center">
+                    {mins}
+                  </span>
+                  <span>:</span>
+                  <span className="min-w-[28px] rounded-md bg-[#FFE7EA] px-1.5 py-1 text-center">
+                    {secs}
+                  </span>
                 </div>
-              );
-            })}
-          </div>
+              )}
+            </div>
+          </section>
 
-          {/* 3. Live 24h Countdown Clock */}
-          <div className="flex items-center justify-center gap-2 rounded-2xl bg-indigo-50 px-4 py-2.5 text-indigo-950 dark:bg-indigo-950/40 dark:text-indigo-100">
-            <Clock className="h-4 w-4 shrink-0 text-rose-500" />
-            <span className="text-xs font-bold">
-              {allPhasesDone ? 'Estado:' : 'Tiempo límite:'}
-            </span>
-            {allPhasesDone ? (
-              <span className="font-mono text-xs font-extrabold text-emerald-600 dark:text-emerald-400">
-                Todas acreditadas
-              </span>
-            ) : (
-              <span className="font-mono text-sm font-extrabold tracking-wider tabular-nums text-rose-600 dark:text-rose-400">
-                {hrs} : {mins} : {secs}
-              </span>
-            )}
-          </div>
-
-          {/* 4. Clean Lower Card: Progress % + 3 Unlock Tasks for Active Phase */}
-          <div
+          {/* Card 2: Tasks checklist with percentage bar and coral-pink "Completar" pills */}
+          <section
             ref={tasksSectionRef}
-            className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-[#161B2B] sm:p-5"
+            className="rounded-3xl bg-white p-4 shadow-[0_8px_24px_rgba(79,70,229,0.1)] sm:p-5"
           >
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-sm font-extrabold text-slate-900 dark:text-white">
-                {allPhasesDone
-                  ? 'Resumen de fases'
-                  : `Requisitos Fase ${activePhase.fase} (+${formatPoints(activePhase.points)} pts)`}
+            {/* Soft blush header strip with progress bar + % pill */}
+            <div className="rounded-2xl bg-[#FFF6F7] p-3.5">
+              <p className="text-[13px] font-extrabold text-slate-900 sm:text-sm">
+                {allPhasesDone ? (
+                  'Todas las fases completadas'
+                ) : (
+                  <>
+                    Completa todas las tareas para acreditar{' '}
+                    <span className="font-mono text-[#E11D48]">${activePhase.usd}</span>
+                  </>
+                )}
               </p>
-              <span className="font-mono text-sm font-extrabold tabular-nums text-[#E11D48] dark:text-rose-400">
-                {progressPct}%
-              </span>
-            </div>
 
-            <div className="mt-2.5 h-2.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-              <div
-                className="h-full rounded-full bg-gradient-to-r from-[#FF5F6D] via-[#FF2E63] to-[#F59E0B] transition-all duration-300"
-                style={{ width: `${progressPct}%` }}
-              />
+              <div className="mt-2.5 flex items-center gap-3">
+                <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-[#E5EBF5]">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-[#FF758F] to-[#FF2E63] transition-all duration-300"
+                    style={{ width: `${progressPct}%` }}
+                  />
+                </div>
+                <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-0.5 font-mono text-[11px] font-bold tabular-nums text-slate-700">
+                  {progressPct}%
+                </span>
+              </div>
             </div>
 
             {allPhasesDone ? (
-              <div className="mt-4 flex items-center gap-2.5 rounded-2xl bg-emerald-50 p-4 text-xs font-semibold text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
+              <div className="mt-4 flex items-center gap-2.5 rounded-2xl bg-emerald-50 p-4 text-xs font-semibold text-emerald-700">
                 <ShieldCheck className="h-5 w-5 shrink-0" />
-                Ya acreditaste los 90,000 puntos ($9.00 USD) de las 3 fases. Puedes solicitar tu
-                retiro por PayPal en la pestaña Retirar.
+                Ya acreditaste los 90,000 puntos ($9.00 USD) de las 3 fases. Puedes retirar por
+                PayPal en la pestaña Retirar.
               </div>
             ) : (
-              <div className="mt-4 divide-y divide-slate-100 dark:divide-slate-800">
+              <div className="mt-3 divide-y divide-slate-100">
                 {/* Task 1: Shorts */}
-                <div className="flex items-center justify-between gap-3 py-3.5 first:pt-1">
-                  <div className="flex min-w-0 items-center gap-3">
+                <div className="flex items-center justify-between gap-3 py-3.5">
+                  <div className="flex min-w-0 flex-1 items-center gap-3">
                     <span
-                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${
+                      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${
                         req1Done
-                          ? 'bg-emerald-100 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400'
-                          : 'bg-rose-50 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400'
+                          ? 'bg-emerald-50 text-emerald-500'
+                          : 'bg-[#EEF6FF] text-[#38BDF8]'
                       }`}
                     >
                       {req1Done ? (
                         <Check className="h-5 w-5" />
                       ) : (
-                        <Play className="h-4 w-4 fill-current" />
+                        <Video className="h-5 w-5 fill-current" />
                       )}
                     </span>
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-slate-900 dark:text-white sm:text-sm">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[13px] font-extrabold leading-snug text-slate-900">
                         Ver {activePhase.shortsTarget} videos Shorts
                       </p>
-                      <p className="font-mono text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
-                        {Math.min(shortsCountToday, activePhase.shortsTarget)}/
-                        {activePhase.shortsTarget} completados
-                      </p>
+                      <div className="mt-2 flex items-center gap-2.5">
+                        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100">
+                          <div
+                            className="h-full rounded-full bg-gradient-to-r from-[#38BDF8] to-[#4F46E5] transition-all duration-300"
+                            style={{ width: `${req1Pct}%` }}
+                          />
+                        </div>
+                        <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[10px] font-bold tabular-nums text-slate-600">
+                          {Math.min(shortsCountToday, activePhase.shortsTarget)}/
+                          {activePhase.shortsTarget}
+                        </span>
+                      </div>
                     </div>
                   </div>
 
                   {req1Done ? (
-                    <span className="flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-emerald-50 px-3.5 text-xs font-bold text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
+                    <span className="flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-emerald-50 px-3.5 text-xs font-extrabold text-emerald-600">
                       <Check className="h-3.5 w-3.5" />
                       Verificado
                     </span>
@@ -380,47 +438,55 @@ export function NewUserBonusModal({
                         onClose();
                         onGoShorts();
                       }}
-                      className="h-9 shrink-0 whitespace-nowrap rounded-full bg-gradient-to-r from-[#FF5F6D] to-[#E11D48] px-4 text-xs font-extrabold text-white shadow-sm transition-transform hover:brightness-105 active:scale-[0.97]"
+                      className="h-9 shrink-0 whitespace-nowrap rounded-full bg-gradient-to-r from-[#FF617B] to-[#FF2E63] px-4 text-xs font-extrabold text-white shadow-sm shadow-rose-500/25 transition-transform hover:brightness-105 active:scale-[0.97]"
                     >
                       Completar
                     </button>
                   )}
                 </div>
 
-                {/* Task 2: Monetag Sponsored Ads */}
+                {/* Task 2: Sponsored Ads (Monetag) */}
                 <div className="flex items-center justify-between gap-3 py-3.5">
-                  <div className="flex min-w-0 items-center gap-3">
+                  <div className="flex min-w-0 flex-1 items-center gap-3">
                     <span
-                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${
+                      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${
                         req2Done
-                          ? 'bg-emerald-100 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400'
-                          : 'bg-amber-50 text-amber-600 dark:bg-amber-950/50 dark:text-amber-400'
+                          ? 'bg-emerald-50 text-emerald-500'
+                          : 'bg-[#FFF5E8] text-[#F59E0B]'
                       }`}
                     >
                       {req2Done ? (
                         <Check className="h-5 w-5" />
                       ) : (
-                        <ExternalLink className="h-4 w-4" />
+                        <ExternalLink className="h-5 w-5" />
                       )}
                     </span>
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-slate-900 dark:text-white sm:text-sm">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[13px] font-extrabold leading-snug text-slate-900">
                         Ver {activePhase.adsTarget} anuncios patrocinados
                       </p>
-                      <p className="font-mono text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
-                        {Math.min(bonusAdsWatched, activePhase.adsTarget)}/
-                        {activePhase.adsTarget} verificados (Monetag · {AD_DURATION_SECONDS}s)
-                      </p>
+                      <div className="mt-2 flex items-center gap-2.5">
+                        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100">
+                          <div
+                            className="h-full rounded-full bg-gradient-to-r from-[#FBBF24] to-[#F97316] transition-all duration-300"
+                            style={{ width: `${req2Pct}%` }}
+                          />
+                        </div>
+                        <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[10px] font-bold tabular-nums text-slate-600">
+                          {Math.min(bonusAdsWatched, activePhase.adsTarget)}/
+                          {activePhase.adsTarget}
+                        </span>
+                      </div>
                     </div>
                   </div>
 
                   {req2Done ? (
-                    <span className="flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-emerald-50 px-3.5 text-xs font-bold text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
+                    <span className="flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-emerald-50 px-3.5 text-xs font-extrabold text-emerald-600">
                       <Check className="h-3.5 w-3.5" />
                       Verificado
                     </span>
                   ) : adTimerActive ? (
-                    <span className="flex h-9 shrink-0 items-center rounded-full bg-slate-900 px-3.5 font-mono text-xs font-bold tabular-nums text-amber-300 dark:bg-slate-800">
+                    <span className="flex h-9 shrink-0 items-center rounded-full bg-slate-900 px-3.5 font-mono text-xs font-bold tabular-nums text-amber-300">
                       {adVerifying ? 'Validando...' : `${adSecondsLeft}s`}
                     </span>
                   ) : (
@@ -429,7 +495,7 @@ export function NewUserBonusModal({
                       target="_blank"
                       rel="noopener noreferrer"
                       onClick={startSponsoredAd}
-                      className="flex h-9 shrink-0 items-center whitespace-nowrap rounded-full bg-gradient-to-r from-[#FF5F6D] to-[#E11D48] px-4 text-xs font-extrabold text-white shadow-sm transition-transform hover:brightness-105 active:scale-[0.97]"
+                      className="flex h-9 shrink-0 items-center whitespace-nowrap rounded-full bg-gradient-to-r from-[#FF617B] to-[#FF2E63] px-4 text-xs font-extrabold text-white shadow-sm shadow-rose-500/25 transition-transform hover:brightness-105 active:scale-[0.97]"
                     >
                       Completar
                     </a>
@@ -437,45 +503,53 @@ export function NewUserBonusModal({
                 </div>
 
                 {/* Task 3: Offers or Referrals */}
-                <div className="flex items-center justify-between gap-3 py-3.5 last:pb-1">
-                  <div className="flex min-w-0 items-center gap-3">
+                <div className="flex items-center justify-between gap-3 py-3.5 pb-1">
+                  <div className="flex min-w-0 flex-1 items-center gap-3">
                     <span
-                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${
+                      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${
                         req3Done
-                          ? 'bg-emerald-100 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400'
-                          : 'bg-indigo-50 text-indigo-600 dark:bg-indigo-950/50 dark:text-indigo-400'
+                          ? 'bg-emerald-50 text-emerald-500'
+                          : 'bg-[#F0F0FF] text-[#6366F1]'
                       }`}
                     >
-                      {req3Done ? <Check className="h-5 w-5" /> : <Users className="h-4 w-4" />}
+                      {req3Done ? <Check className="h-5 w-5" /> : <Users className="h-5 w-5" />}
                     </span>
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-slate-900 dark:text-white sm:text-sm">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[13px] font-extrabold leading-snug text-slate-900">
                         {activePhase.offersOrReferralsTarget}{' '}
                         {activePhase.offersOrReferralsTarget === 1
                           ? 'oferta o referido'
                           : 'ofertas o referidos'}
                       </p>
-                      <p className="font-mono text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
-                        {Math.min(offersOrReferralsCount, activePhase.offersOrReferralsTarget)}/
-                        {activePhase.offersOrReferralsTarget} completados
-                      </p>
+                      <div className="mt-2 flex items-center gap-2.5">
+                        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100">
+                          <div
+                            className="h-full rounded-full bg-gradient-to-r from-[#818CF8] to-[#EC4899] transition-all duration-300"
+                            style={{ width: `${req3Pct}%` }}
+                          />
+                        </div>
+                        <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[10px] font-bold tabular-nums text-slate-600">
+                          {Math.min(offersOrReferralsCount, activePhase.offersOrReferralsTarget)}/
+                          {activePhase.offersOrReferralsTarget}
+                        </span>
+                      </div>
                     </div>
                   </div>
 
                   {req3Done ? (
-                    <span className="flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-emerald-50 px-3.5 text-xs font-bold text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
+                    <span className="flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-emerald-50 px-3.5 text-xs font-extrabold text-emerald-600">
                       <Check className="h-3.5 w-3.5" />
                       Verificado
                     </span>
                   ) : (
-                    <div className="flex shrink-0 items-center gap-1.5">
+                    <div className="flex shrink-0 items-center gap-1">
                       <button
                         type="button"
                         onClick={() => {
                           onClose();
                           onGoInvite();
                         }}
-                        className="h-9 whitespace-nowrap rounded-full border border-slate-200 px-3 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                        className="h-9 whitespace-nowrap rounded-full border border-slate-200 px-2.5 text-[11px] font-bold text-slate-700 hover:bg-slate-50"
                       >
                         Invitar
                       </button>
@@ -485,7 +559,7 @@ export function NewUserBonusModal({
                           onClose();
                           onGoOfferwall();
                         }}
-                        className="h-9 whitespace-nowrap rounded-full bg-gradient-to-r from-[#FF5F6D] to-[#E11D48] px-4 text-xs font-extrabold text-white shadow-sm transition-transform hover:brightness-105 active:scale-[0.97]"
+                        className="h-9 whitespace-nowrap rounded-full bg-gradient-to-r from-[#FF617B] to-[#FF2E63] px-3.5 text-xs font-extrabold text-white shadow-sm shadow-rose-500/25 transition-transform hover:brightness-105 active:scale-[0.97]"
                       >
                         Completar
                       </button>
@@ -494,7 +568,7 @@ export function NewUserBonusModal({
                 </div>
               </div>
             )}
-          </div>
+          </section>
         </div>
       </div>
     </div>
