@@ -15,6 +15,7 @@ import { AdminPanel } from './components/AdminPanel';
 import { AuthScreen } from './components/AuthScreen';
 import { EarnScreen } from './components/EarnScreen';
 import { LegalDocType, LegalModal } from './components/LegalModal';
+import { NewUserBonusModal } from './components/NewUserBonusModal';
 import { ProfileScreen } from './components/ProfileScreen';
 import { ShortsFeed } from './components/ShortsFeed';
 import { SupportScreen } from './components/SupportScreen';
@@ -22,10 +23,14 @@ import { WithdrawScreen } from './components/WithdrawScreen';
 import { supabase } from './lib/supabase';
 import {
   AD_REWARD_POINTS,
+  ActiveTimeChest,
   AppConfig,
   DEFAULT_CONFIG,
   DEFAULT_FALLBACK_TASKS,
   HistorialPunto,
+  NEW_USER_BONUS_ADS_TARGET,
+  NEW_USER_BONUS_SHORTS_TARGET,
+  NEW_USER_BONUS_WINDOW_MS,
   Perfil,
   Retiro,
   SHORT_REWARD_POINTS,
@@ -87,10 +92,16 @@ export default function App() {
   const [submittingWithdraw, setSubmittingWithdraw] = useState(false);
   const [submittingTicket, setSubmittingTicket] = useState(false);
   const [legalDoc, setLegalDoc] = useState<LegalDocType | null>(null);
+  const [bonusModalOpen, setBonusModalOpen] = useState(false);
+  const [activeSecondsToday, setActiveSecondsToday] = useState(0);
+  const [localShortsToday, setLocalShortsToday] = useState(0);
+  const [bonusAdsVerified, setBonusAdsVerified] = useState(0);
+  const [bonusDeadlineMs, setBonusDeadlineMs] = useState(() => Date.now() + NEW_USER_BONUS_WINDOW_MS);
 
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<number | undefined>(undefined);
   const pendingReferralRef = useRef<string | undefined>(undefined);
+  const activeSecondsRef = useRef(0);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -134,6 +145,10 @@ export default function App() {
         setCompletedTaskKeys([]);
         setAdsWatchedToday(0);
         setReferralsCount(0);
+        setActiveSecondsToday(0);
+        setLocalShortsToday(0);
+        setBonusAdsVerified(0);
+        setBonusModalOpen(false);
         setProfileError(null);
         setTab('inicio');
       }
@@ -279,6 +294,68 @@ export default function App() {
     if (!session?.user.id) return;
     void loadUserWorkspace(session.user.id);
   }, [session?.user.id, loadUserWorkspace]);
+
+  // Restore & track active time today (persisted per user/day) + bonus requirements state
+  useEffect(() => {
+    const userId = profile?.id;
+    if (!userId) return;
+    const today = getTodayIso();
+    const activeKey = `vr_active_sec_${userId}_${today}`;
+    const shortsKey = `vr_shorts_today_${userId}_${today}`;
+    const bonusAdsKey = `vr_bonus_ads_${userId}`;
+    const bonusStartKey = `vr_bonus_start_${userId}`;
+
+    let initialActive = 0;
+    try {
+      initialActive = Math.max(0, Number(localStorage.getItem(activeKey) ?? 0) || 0);
+      setLocalShortsToday(Math.max(0, Number(localStorage.getItem(shortsKey) ?? 0) || 0));
+      setBonusAdsVerified(Math.max(0, Number(localStorage.getItem(bonusAdsKey) ?? 0) || 0));
+
+      const savedStart = Number(localStorage.getItem(bonusStartKey) ?? 0);
+      if (savedStart > 0) {
+        setBonusDeadlineMs(savedStart + NEW_USER_BONUS_WINDOW_MS);
+      } else {
+        const now = Date.now();
+        localStorage.setItem(bonusStartKey, String(now));
+        setBonusDeadlineMs(now + NEW_USER_BONUS_WINDOW_MS);
+      }
+    } catch {
+      // ignore storage errors
+    }
+
+    activeSecondsRef.current = initialActive;
+    setActiveSecondsToday(initialActive);
+
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      activeSecondsRef.current += 1;
+      setActiveSecondsToday(activeSecondsRef.current);
+      if (activeSecondsRef.current % 5 === 0) {
+        try {
+          localStorage.setItem(activeKey, String(activeSecondsRef.current));
+        } catch {
+          // ignore storage errors
+        }
+      }
+    }, 1000);
+
+    const persistNow = () => {
+      try {
+        localStorage.setItem(activeKey, String(activeSecondsRef.current));
+      } catch {
+        // ignore storage errors
+      }
+    };
+    window.addEventListener('beforeunload', persistNow);
+    document.addEventListener('visibilitychange', persistNow);
+
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener('beforeunload', persistNow);
+      document.removeEventListener('visibilitychange', persistNow);
+      persistNow();
+    };
+  }, [profile?.id]);
 
   // Suscripción en tiempo real a cambios en perfil, configuración, tareas y tickets
   useEffect(() => {
@@ -465,6 +542,18 @@ export default function App() {
           prev ? { ...prev, puntos: prev.puntos + earned } : prev
         );
         setAdsWatchedToday((prev) => prev + 1);
+        setLocalShortsToday((prev) => {
+          const next = prev + 1;
+          try {
+            localStorage.setItem(
+              `vr_shorts_today_${profile.id}_${getTodayIso()}`,
+              String(next)
+            );
+          } catch {
+            // ignore storage errors
+          }
+          return next;
+        });
         setHistory((prev) => [
           {
             id: `temp-${Date.now()}`,
@@ -498,6 +587,80 @@ export default function App() {
       if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }, 120);
   }, [showToast]);
+
+  const handleGoInvite = useCallback(() => {
+    setTab('ganar');
+    window.setTimeout(() => {
+      const el = document.getElementById('invita-gana');
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 120);
+  }, []);
+
+  const handleClaimTimeChest = async (chest: ActiveTimeChest) => {
+    if (!supabase || !profile) return;
+    setBusyKey(chest.key);
+    try {
+      const { data, error } = await supabase.rpc('reclamar_recompensa', {
+        p_tipo: 'cofre_tiempo',
+        p_tarea_key: chest.key,
+        p_descripcion: `Cofre tiempo activo (${chest.label})`,
+      });
+      if (error) {
+        if (error.message.toLowerCase().includes('inválido')) {
+          showToast('Actualiza supabase/schema.sql en Supabase para habilitar los cofres.');
+        } else {
+          showToast(error.message);
+        }
+        return;
+      }
+      showToast(`¡Cofre ${chest.label} abierto! +${formatPoints(Number(data ?? chest.points))} pts`);
+      await loadUserWorkspace(profile.id);
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleVerifyBonusAd = async () => {
+    if (!profile) return;
+    setBonusAdsVerified((prev) => {
+      const next = prev + 1;
+      try {
+        localStorage.setItem(`vr_bonus_ads_${profile.id}`, String(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+    const dailyLimit = Math.max(1, config.limite_anuncios_diario || 10);
+    if (adsWatchedToday < dailyLimit && supabase) {
+      await handleCompleteAd();
+    } else {
+      showToast('Anuncio patrocinado verificado para tu Bono de $1.00 USD');
+    }
+  };
+
+  const handleClaimNewUserBonus = async (emailPaypal: string): Promise<boolean> => {
+    if (!supabase || !profile) return false;
+    setSubmittingWithdraw(true);
+    try {
+      const { error } = await supabase.rpc('crear_retiro_bono_nuevo', {
+        p_email_paypal: emailPaypal,
+      });
+      if (error) {
+        if (error.message.toLowerCase().includes('crear_retiro_bono_nuevo')) {
+          showToast('Actualiza supabase/schema.sql en Supabase para habilitar el retiro de $1 USD.');
+        } else {
+          showToast(error.message);
+        }
+        return false;
+      }
+      showToast('¡Retiro de Bono $1.00 USD enviado (Pendiente)!');
+      await loadUserWorkspace(profile.id);
+      return true;
+    } finally {
+      setSubmittingWithdraw(false);
+    }
+  };
 
   const handleCompleteTask = async (taskKey: string, title: string) => {
     if (!supabase || !profile) return;
@@ -659,6 +822,35 @@ export default function App() {
   }
 
   const activeNavTab: Tab = tab === 'admin' ? 'perfil' : tab;
+  const todayIso = getTodayIso();
+  const historyShortsToday = history.filter(
+    (item) =>
+      item.tipo === 'anuncio' &&
+      item.created_at.slice(0, 10) === todayIso &&
+      item.descripcion.toLowerCase().includes('youtube short')
+  ).length;
+  const historyBonusAdsToday = history.filter(
+    (item) =>
+      item.tipo === 'anuncio' &&
+      item.created_at.slice(0, 10) === todayIso &&
+      item.descripcion.toLowerCase().includes('anuncio recompensado')
+  ).length;
+  const shortsCountToday = Math.max(historyShortsToday, localShortsToday);
+  const bonusAdsWatched = Math.max(historyBonusAdsToday, bonusAdsVerified);
+  const offerwallOrTaskDone = completedTaskKeys.some(
+    (key) => !key.startsWith('cofre_')
+  );
+  const bonusAlreadyClaimed =
+    Boolean(profile.bono_nuevo_reclamado) ||
+    withdrawals.some(
+      (w) =>
+        Number(w.monto_usd) === 1 &&
+        (w.nota_admin ?? '').toLowerCase().includes('bono exclusivo')
+    );
+  const bonusCompletedCount =
+    (shortsCountToday >= NEW_USER_BONUS_SHORTS_TARGET ? 1 : 0) +
+    (bonusAdsWatched >= NEW_USER_BONUS_ADS_TARGET ? 1 : 0) +
+    (referralsCount >= 1 || offerwallOrTaskDone ? 1 : 0);
 
   return (
     <div className="min-h-screen bg-[#F5F6F8] text-slate-900 dark:bg-[#0B0D12] dark:text-slate-50 lg:flex">
@@ -808,11 +1000,20 @@ export default function App() {
               completedTaskKeys={completedTaskKeys}
               adsWatchedToday={adsWatchedToday}
               referralsCount={referralsCount}
+              activeSecondsToday={activeSecondsToday}
+              shortsCountToday={shortsCountToday}
+              bonusAdsWatched={bonusAdsWatched}
+              bonusCompletedCount={bonusCompletedCount}
+              bonusAlreadyClaimed={bonusAlreadyClaimed}
               busyKey={busyKey}
               onClaimStreak={handleClaimStreak}
+              onClaimTimeChest={handleClaimTimeChest}
               onCompleteAd={handleCompleteAd}
               onCompleteTask={handleCompleteTask}
               onRedeemReferral={handleRedeemReferral}
+              onGoShorts={() => setTab('inicio')}
+              onGoWithdraw={() => setTab('retirar')}
+              onOpenNewUserBonus={() => setBonusModalOpen(true)}
               onRefresh={() => void loadUserWorkspace(profile.id)}
               onToast={showToast}
             />
@@ -821,9 +1022,11 @@ export default function App() {
           {tab === 'retirar' && (
             <WithdrawScreen
               profile={profile}
-              config={config}
               withdrawals={withdrawals}
               submitting={submittingWithdraw}
+              bonusCompletedCount={bonusCompletedCount}
+              bonusAlreadyClaimed={bonusAlreadyClaimed}
+              onOpenNewUserBonus={() => setBonusModalOpen(true)}
               onSubmitWithdrawal={handleSubmitWithdrawal}
             />
           )}
@@ -917,6 +1120,26 @@ export default function App() {
           doc={legalDoc}
           onSwitchDoc={setLegalDoc}
           onClose={() => setLegalDoc(null)}
+        />
+      )}
+
+      {/* Exclusive $1 USD New User Bonus modal */}
+      {bonusModalOpen && (
+        <NewUserBonusModal
+          profile={profile}
+          deadlineMs={bonusDeadlineMs}
+          shortsCountToday={shortsCountToday}
+          bonusAdsWatched={bonusAdsWatched}
+          referralsCount={referralsCount}
+          offerwallOrTaskDone={offerwallOrTaskDone}
+          alreadyClaimed={bonusAlreadyClaimed}
+          submitting={submittingWithdraw}
+          onClose={() => setBonusModalOpen(false)}
+          onGoShorts={() => setTab('inicio')}
+          onGoOfferwall={handleGoOfferwall}
+          onGoInvite={handleGoInvite}
+          onVerifyBonusAd={handleVerifyBonusAd}
+          onClaimBonusWithdrawal={handleClaimNewUserBonus}
         />
       )}
 

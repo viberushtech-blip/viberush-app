@@ -9,7 +9,7 @@ create extension if not exists pgcrypto;
 create table if not exists public.configuracion (
   id integer primary key default 1 check (id = 1),
   minimo_retiro_usd numeric(10, 2) not null default 5.00 check (minimo_retiro_usd >= 0.50),
-  puntos_por_usd integer not null default 1000 check (puntos_por_usd >= 10),
+  puntos_por_usd integer not null default 10000 check (puntos_por_usd >= 10),
   limite_anuncios_diario integer not null default 10 check (limite_anuncios_diario >= 1),
   updated_at timestamptz not null default now()
 );
@@ -25,8 +25,11 @@ alter table public.configuracion
   add column if not exists timewall_oid text;
 
 insert into public.configuracion (id, minimo_retiro_usd, puntos_por_usd, limite_anuncios_diario)
-values (1, 5.00, 1000, 10)
+values (1, 5.00, 10000, 10)
 on conflict (id) do nothing;
+
+-- Nota: si tu base existente tenía 1000 puntos por USD, ejecuta manualmente:
+-- update public.configuracion set puntos_por_usd = 10000, updated_at = now() where id = 1;
 
 -- 2. Perfiles vinculados a auth.users
 create table if not exists public.perfiles (
@@ -42,8 +45,12 @@ create table if not exists public.perfiles (
   referido_por text,
   racha_dias integer not null default 0 check (racha_dias >= 0),
   ultimo_checkin date,
+  bono_nuevo_reclamado boolean not null default false,
   created_at timestamptz not null default now()
 );
+
+alter table public.perfiles
+  add column if not exists bono_nuevo_reclamado boolean not null default false;
 
 -- Función auxiliar para validar rol admin sin recursión RLS
 create or replace function public.is_admin()
@@ -340,6 +347,56 @@ begin
 end;
 $$;
 
+-- Crear retiro especial del Bono Exclusivo de $1.00 USD para Nuevos Usuarios (1 vez por cuenta)
+create or replace function public.crear_retiro_bono_nuevo(p_email_paypal text)
+returns public.retiros
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_perfil public.perfiles;
+  v_retiro public.retiros;
+begin
+  if v_uid is null then
+    raise exception 'Debes iniciar sesión';
+  end if;
+
+  if p_email_paypal !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' then
+    raise exception 'Correo de PayPal inválido';
+  end if;
+
+  select * into v_perfil from public.perfiles where id = v_uid for update;
+  if v_perfil.bloqueado then
+    raise exception 'Tu cuenta se encuentra bloqueada';
+  end if;
+
+  if coalesce(v_perfil.bono_nuevo_reclamado, false) then
+    raise exception 'Ya reclamaste el Bono Exclusivo de $1.00 USD';
+  end if;
+
+  update public.perfiles set bono_nuevo_reclamado = true where id = v_uid;
+
+  insert into public.retiros (user_id, username, email_paypal, monto_usd, puntos, estado, nota_admin)
+  values (
+    v_uid,
+    v_perfil.username,
+    lower(trim(p_email_paypal)),
+    1.00,
+    10000,
+    'pendiente',
+    'Bono Exclusivo $1 USD Nuevo Usuario'
+  )
+  returning * into v_retiro;
+
+  insert into public.historial_puntos (user_id, tipo, descripcion, puntos)
+  values (v_uid, 'retiro', 'Solicitud Bono Exclusivo $1.00 USD (PayPal)', 0);
+
+  return v_retiro;
+end;
+$$;
+
 -- Procesar retiro (solo admin). Si se rechaza, devuelve los puntos automáticamente.
 create or replace function public.procesar_retiro(p_retiro_id bigint, p_estado text, p_nota text default null)
 returns public.retiros
@@ -439,6 +496,21 @@ begin
     end if;
     v_reward := v_rewards[((v_next_streak - 1) % 7) + 1] * v_mult;
     update public.perfiles set racha_dias = v_next_streak, ultimo_checkin = current_date where id = v_uid;
+  elsif p_tipo = 'cofre_tiempo' then
+    v_reward := case p_tarea_key
+      when 'cofre_5m' then 20
+      when 'cofre_10m' then 40
+      when 'cofre_20m' then 80
+      when 'cofre_30m' then 150
+      when 'cofre_45m' then 300
+      else 0
+    end;
+    if v_reward <= 0 then
+      raise exception 'Cofre inválido';
+    end if;
+
+    insert into public.tareas_completadas (user_id, tarea_key, fecha)
+    values (v_uid, p_tarea_key, current_date);
   elsif p_tipo = 'tarea' then
     select * into v_tarea from public.tareas where tarea_key = p_tarea_key and activa = true;
     if not found then
@@ -454,7 +526,12 @@ begin
 
   update public.perfiles set puntos = puntos + v_reward where id = v_uid;
   insert into public.historial_puntos (user_id, tipo, descripcion, puntos)
-  values (v_uid, p_tipo, p_descripcion, v_reward);
+  values (
+    v_uid,
+    case when p_tipo = 'cofre_tiempo' then 'tarea' else p_tipo end,
+    p_descripcion,
+    v_reward
+  );
 
   return v_reward;
 end;

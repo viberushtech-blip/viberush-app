@@ -88,6 +88,7 @@ export interface Perfil {
   referido_por: string | null;
   racha_dias: number;
   ultimo_checkin: string | null;
+  bono_nuevo_reclamado?: boolean;
   created_at?: string;
 }
 
@@ -148,11 +149,34 @@ export const SHORT_CATEGORIES: ShortCategoryDef[] = [
 ];
 
 export const DEFAULT_TIMEWALL_OID = 'ad0818ba7fba9b13';
+export const COINS_PER_USD = 10000;
+export const PAYPAL_WITHDRAW_AMOUNTS = [5, 10, 25, 50, 100] as const;
+
+export const NEW_USER_BONUS_USD = 1;
+export const NEW_USER_BONUS_SHORTS_TARGET = 10;
+export const NEW_USER_BONUS_ADS_TARGET = 3;
+export const NEW_USER_BONUS_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+export interface ActiveTimeChest {
+  key: 'cofre_5m' | 'cofre_10m' | 'cofre_20m' | 'cofre_30m' | 'cofre_45m';
+  minutes: number;
+  seconds: number;
+  label: string;
+  points: number;
+}
+
+export const ACTIVE_TIME_CHESTS: ActiveTimeChest[] = [
+  { key: 'cofre_5m', minutes: 5, seconds: 5 * 60, label: '5 min', points: 20 },
+  { key: 'cofre_10m', minutes: 10, seconds: 10 * 60, label: '10 min', points: 40 },
+  { key: 'cofre_20m', minutes: 20, seconds: 20 * 60, label: '20 min', points: 80 },
+  { key: 'cofre_30m', minutes: 30, seconds: 30 * 60, label: '30 min', points: 150 },
+  { key: 'cofre_45m', minutes: 45, seconds: 45 * 60, label: '45 min', points: 300 },
+];
 
 export const DEFAULT_CONFIG: AppConfig = {
   id: 1,
   minimo_retiro_usd: 5,
-  puntos_por_usd: 1000,
+  puntos_por_usd: COINS_PER_USD,
   limite_anuncios_diario: 10,
   youtube_api_key: null,
   timewall_oid: null,

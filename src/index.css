@@ -49,6 +49,25 @@
   }
 }
 
+@keyframes vr-bonus-float {
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    transform: translateY(-2px) scale(1.025);
+  }
+}
+
+@keyframes vr-shimmer-slide {
+  0% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
 .animate-fade {
   animation: vr-fade 0.18s ease-out both;
 }
@@ -57,9 +76,19 @@
   animation: vr-slide-up 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
+.animate-bonus-float {
+  animation: vr-bonus-float 2.4s ease-in-out infinite;
+}
+
+.animate-shimmer {
+  animation: vr-shimmer-slide 2.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-fade,
-  .animate-slide-up {
+  .animate-slide-up,
+  .animate-bonus-float,
+  .animate-shimmer {
     animation: none;
   }
 }
