@@ -387,7 +387,7 @@ export function NewUserBonusModal({
             {allPhasesDone ? (
               <div className="mt-4 flex items-center gap-2.5 rounded-2xl bg-emerald-50 p-4 text-xs font-semibold text-emerald-700">
                 <ShieldCheck className="h-5 w-5 shrink-0" />
-                Ya acreditaste los 90,000 puntos ($9.00 USD) de las 3 fases. Puedes retirar por
+                Ya acreditaste los 900,000 puntos ($9.00 USD) de las 3 fases. Puedes retirar por
                 PayPal en la pestaña Retirar.
               </div>
             ) : (

@@ -9,7 +9,7 @@ create extension if not exists pgcrypto;
 create table if not exists public.configuracion (
   id integer primary key default 1 check (id = 1),
   minimo_retiro_usd numeric(10, 2) not null default 5.00 check (minimo_retiro_usd >= 0.50),
-  puntos_por_usd integer not null default 10000 check (puntos_por_usd >= 10),
+  puntos_por_usd integer not null default 100000 check (puntos_por_usd >= 10),
   limite_anuncios_diario integer not null default 10 check (limite_anuncios_diario >= 1),
   updated_at timestamptz not null default now()
 );
@@ -34,11 +34,11 @@ alter table public.configuracion
   add column if not exists mostrar_timewall boolean not null default false;
 
 insert into public.configuracion (id, minimo_retiro_usd, puntos_por_usd, limite_anuncios_diario)
-values (1, 5.00, 10000, 10)
+values (1, 5.00, 100000, 10)
 on conflict (id) do nothing;
 
--- Nota: si tu base existente tenía 1000 puntos por USD, ejecuta manualmente:
--- update public.configuracion set puntos_por_usd = 10000, updated_at = now() where id = 1;
+-- Nota: si tu base existente tenía 10000 puntos por USD, ejecuta manualmente:
+-- update public.configuracion set puntos_por_usd = 100000, updated_at = now() where id = 1;
 
 -- 2. Perfiles vinculados a auth.users
 create table if not exists public.perfiles (
@@ -401,7 +401,7 @@ begin
     v_perfil.username,
     lower(trim(p_email_paypal)),
     1.00,
-    10000,
+    100000,
     'pendiente',
     'Bono Exclusivo $1 USD Nuevo Usuario'
   )
@@ -457,12 +457,14 @@ $$;
 
 -- Reclamar recompensa (anuncio/short con multiplicador x1/x2, racha diaria con multiplicador x1/x2 o tarea dinámica)
 drop function if exists public.reclamar_recompensa(text, text, text);
+drop function if exists public.reclamar_recompensa(text, text, text, integer);
 
 create or replace function public.reclamar_recompensa(
   p_tipo text,
   p_tarea_key text,
   p_descripcion text,
-  p_multiplicador integer default 1
+  p_multiplicador integer default 1,
+  p_puntos integer default null
 )
 returns integer
 language plpgsql
@@ -478,7 +480,7 @@ declare
   v_mult integer := coalesce(p_multiplicador, 1);
   v_count integer;
   v_next_streak integer;
-  v_rewards integer[] := array[20, 30, 40, 50, 65, 80, 100];
+  v_rewards integer[] := array[200, 300, 400, 500, 650, 800, 1000];
 begin
   if v_uid is null then
     raise exception 'Debes iniciar sesión';
@@ -501,7 +503,8 @@ begin
     if v_count >= coalesce(v_cfg.limite_anuncios_diario, 10) then
       raise exception 'Límite diario de anuncios alcanzado';
     end if;
-    v_reward := 10 * v_mult;
+    -- Escala oficial 100,000 pts = $1.00 USD: 100 pts base (200 pts con x2)
+    v_reward := 100 * v_mult;
   elsif p_tipo = 'racha' then
     if v_perfil.ultimo_checkin = current_date then
       raise exception 'Ya reclamaste tu bono diario de hoy';
@@ -515,11 +518,11 @@ begin
     update public.perfiles set racha_dias = v_next_streak, ultimo_checkin = current_date where id = v_uid;
   elsif p_tipo = 'cofre_tiempo' then
     v_reward := case p_tarea_key
-      when 'cofre_5m' then 20
-      when 'cofre_10m' then 40
-      when 'cofre_20m' then 80
-      when 'cofre_30m' then 150
-      when 'cofre_45m' then 300
+      when 'cofre_5m' then 200
+      when 'cofre_10m' then 400
+      when 'cofre_20m' then 800
+      when 'cofre_30m' then 1500
+      when 'cofre_45m' then 3000
       else 0
     end;
     if v_reward <= 0 then
@@ -554,7 +557,7 @@ begin
 end;
 $$;
 
--- Reclamar cofre de tiempo activo por nivel (1: 5m/+20, 2: 10m/+40, 3: 20m/+80, 4: 30m/+150, 5: 45m/+300)
+-- Reclamar cofre de tiempo activo por nivel (1: 5m/+200, 2: 10m/+400, 3: 20m/+800, 4: 30m/+1500, 5: 45m/+3000)
 create or replace function public.reclamar_cofre_tiempo(p_nivel integer)
 returns integer
 language plpgsql
@@ -573,11 +576,11 @@ begin
   end if;
 
   case p_nivel
-    when 1 then v_key := 'cofre_5m';  v_label := '5 min';  v_reward := 20;
-    when 2 then v_key := 'cofre_10m'; v_label := '10 min'; v_reward := 40;
-    when 3 then v_key := 'cofre_20m'; v_label := '20 min'; v_reward := 80;
-    when 4 then v_key := 'cofre_30m'; v_label := '30 min'; v_reward := 150;
-    when 5 then v_key := 'cofre_45m'; v_label := '45 min'; v_reward := 300;
+    when 1 then v_key := 'cofre_5m';  v_label := '5 min';  v_reward := 200;
+    when 2 then v_key := 'cofre_10m'; v_label := '10 min'; v_reward := 400;
+    when 3 then v_key := 'cofre_20m'; v_label := '20 min'; v_reward := 800;
+    when 4 then v_key := 'cofre_30m'; v_label := '30 min'; v_reward := 1500;
+    when 5 then v_key := 'cofre_45m'; v_label := '45 min'; v_reward := 3000;
     else raise exception 'Nivel de cofre inválido';
   end case;
 
@@ -628,9 +631,9 @@ begin
   end if;
 
   case v_fase
-    when 1 then v_usd := 1.00; v_reward := 10000;
-    when 2 then v_usd := 3.00; v_reward := 30000;
-    when 3 then v_usd := 5.00; v_reward := 50000;
+    when 1 then v_usd := 1.00; v_reward := 100000;
+    when 2 then v_usd := 3.00; v_reward := 300000;
+    when 3 then v_usd := 5.00; v_reward := 500000;
     else raise exception 'Fase de alcancía inválida';
   end case;
 
@@ -703,7 +706,7 @@ as $$
   order by r.pos asc;
 $$;
 
--- Canjear código de referido (+500 pts para ambos)
+-- Canjear código de referido (+5,000 pts para ambos)
 create or replace function public.canjear_referido(p_codigo text)
 returns integer
 language plpgsql
@@ -724,15 +727,15 @@ begin
   select * into v_ref from public.perfiles where codigo_referido = v_code for update;
   if not found then raise exception 'Código de invitación no encontrado'; end if;
 
-  update public.perfiles set referido_por = v_code, puntos = puntos + 500 where id = v_uid;
-  update public.perfiles set puntos = puntos + 500 where id = v_ref.id;
+  update public.perfiles set referido_por = v_code, puntos = puntos + 5000 where id = v_uid;
+  update public.perfiles set puntos = puntos + 5000 where id = v_ref.id;
 
   insert into public.historial_puntos (user_id, tipo, descripcion, puntos)
   values
-    (v_uid, 'referido', 'Bono por código de invitación ' || v_code, 500),
-    (v_ref.id, 'referido', 'Referido registrado: ' || v_me.nombre, 500);
+    (v_uid, 'referido', 'Bono por código de invitación ' || v_code, 5000),
+    (v_ref.id, 'referido', 'Referido registrado: ' || v_me.nombre, 5000);
 
-  return 500;
+  return 5000;
 end;
 $$;
 

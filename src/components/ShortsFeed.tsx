@@ -1100,8 +1100,8 @@ export function ShortsFeed({
                 </div>
                 <p className="mt-2 text-[11px] text-slate-300">
                   {claiming
-                    ? 'Acreditando +20 puntos...'
-                    : 'Al llegar a 0s recibirás automáticamente +20 pts.'}
+                    ? `Acreditando +${formatPoints(SHORT_REWARD_POINTS * 2)} puntos...`
+                    : `Al llegar a 0s recibirás automáticamente +${formatPoints(SHORT_REWARD_POINTS * 2)} pts.`}
                 </p>
               </div>
             ) : (
@@ -1118,7 +1118,7 @@ export function ShortsFeed({
                   className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 px-4 text-sm font-extrabold text-slate-950 shadow-lg transition-transform hover:brightness-110 active:scale-[0.98]"
                 >
                   <Sparkles className="h-4 w-4" />
-                  ¡Multiplicar x2 (+20 pts)!
+                  {`¡Multiplicar x2 (+${formatPoints(SHORT_REWARD_POINTS * 2)} pts)!`}
                 </a>
 
                 <button
@@ -1126,7 +1126,7 @@ export function ShortsFeed({
                   onClick={handleOpenX4Chest}
                   className="flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-600/20 px-4 text-sm font-bold text-emerald-300 transition-colors hover:bg-emerald-600/30"
                 >
-                  ¡Cofre x4 (+40 pts)!
+                  {`¡Cofre x4 (+${formatPoints(SHORT_REWARD_POINTS * 4)} pts)!`}
                 </button>
 
                 <button
@@ -1137,7 +1137,7 @@ export function ShortsFeed({
                 >
                   {claiming
                     ? 'Acreditando...'
-                    : `Reclamar +${SHORT_REWARD_POINTS} pts`}
+                    : `Reclamar +${formatPoints(SHORT_REWARD_POINTS)} pts`}
                 </button>
 
                 <p className="pt-1 text-center text-[10px] leading-snug text-slate-400">

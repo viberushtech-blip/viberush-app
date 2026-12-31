@@ -31,6 +31,7 @@ import {
   NEW_USER_BONUS_WINDOW_MS,
   PIGGY_BANK_PHASES,
   Perfil,
+  REFERRAL_REWARD_POINTS,
   RankingEntry,
   Retiro,
   SHORT_REWARD_POINTS,
@@ -474,7 +475,7 @@ export default function App() {
     (async () => {
       const { error } = await supabase.rpc('canjear_referido', { p_codigo: code });
       if (!error) {
-        showToast('Código de invitación aplicado (+500 pts)');
+        showToast(`Código de invitación aplicado (+${formatPoints(REFERRAL_REWARD_POINTS)} pts)`);
         void loadUserWorkspace(profile.id);
       }
     })();
@@ -532,11 +533,22 @@ export default function App() {
     if (!supabase || !profile) return;
     setBusyKey('anuncio');
     try {
-      const { data, error } = await supabase.rpc('reclamar_recompensa', {
+      let { data, error } = await supabase.rpc('reclamar_recompensa', {
         p_tipo: 'anuncio',
         p_tarea_key: 'anuncio_recompensado',
         p_descripcion: 'Anuncio recompensado completado',
+        p_multiplicador: 1,
+        p_puntos: AD_REWARD_POINTS,
       });
+      if (error && error.message.toLowerCase().includes('reclamar_recompensa')) {
+        const retry = await supabase.rpc('reclamar_recompensa', {
+          p_tipo: 'anuncio',
+          p_tarea_key: 'anuncio_recompensado',
+          p_descripcion: 'Anuncio recompensado completado',
+        });
+        data = retry.data;
+        error = retry.error;
+      }
       if (error) {
         showToast(error.message);
         return;
@@ -553,24 +565,36 @@ export default function App() {
       if (!supabase || !profile) return false;
       try {
         const shortLabel = title.trim().slice(0, 56) || videoId;
+        const expectedPoints = SHORT_REWARD_POINTS * multiplier;
         const descripcion =
           multiplier === 2
             ? `YouTube Short x2: ${shortLabel}`
             : `YouTube Short visto: ${shortLabel}`;
-        const payload =
-          multiplier === 2
-            ? {
-                p_tipo: 'anuncio',
-                p_tarea_key: `short_${videoId}`,
-                p_descripcion: descripcion,
-                p_multiplicador: 2,
-              }
-            : {
-                p_tipo: 'anuncio',
-                p_tarea_key: `short_${videoId}`,
-                p_descripcion: descripcion,
-              };
-        const { data, error } = await supabase.rpc('reclamar_recompensa', payload);
+        let { data, error } = await supabase.rpc('reclamar_recompensa', {
+          p_tipo: 'anuncio',
+          p_tarea_key: `short_${videoId}`,
+          p_descripcion: descripcion,
+          p_multiplicador: multiplier,
+          p_puntos: expectedPoints,
+        });
+        if (error && error.message.toLowerCase().includes('reclamar_recompensa')) {
+          const fallbackPayload =
+            multiplier === 2
+              ? {
+                  p_tipo: 'anuncio',
+                  p_tarea_key: `short_${videoId}`,
+                  p_descripcion: descripcion,
+                  p_multiplicador: 2,
+                }
+              : {
+                  p_tipo: 'anuncio',
+                  p_tarea_key: `short_${videoId}`,
+                  p_descripcion: descripcion,
+                };
+          const retry = await supabase.rpc('reclamar_recompensa', fallbackPayload);
+          data = retry.data;
+          error = retry.error;
+        }
         if (error) {
           if (multiplier === 2 && error.message.toLowerCase().includes('reclamar_recompensa')) {
             showToast('Actualiza supabase/schema.sql en Supabase para activar el bono x2.');
@@ -579,7 +603,7 @@ export default function App() {
           }
           return false;
         }
-        const earned = Number(data ?? SHORT_REWARD_POINTS * multiplier);
+        const earned = Number(data ?? expectedPoints);
         // Actualización instantánea en UI antes de reconciliar con el servidor
         setProfile((prev) =>
           prev ? { ...prev, puntos: prev.puntos + earned } : prev
@@ -747,10 +771,13 @@ export default function App() {
       const faseCompletada = Number(payload.fase_completada ?? profile.fase_alcancia ?? 1);
       const puntosAcreditados = Number(
         payload.puntos_acreditados ??
+          payload.puntos ??
           PIGGY_BANK_PHASES.find((p) => p.fase === faseCompletada)?.points ??
-          10000
+          100000
       );
-      const nuevaFase = Number(payload.nueva_fase ?? Math.min(4, faseCompletada + 1));
+      const nuevaFase = Number(
+        payload.nueva_fase ?? payload.siguiente_fase ?? Math.min(4, faseCompletada + 1)
+      );
       const nuevoSaldo = Number(payload.nuevo_saldo ?? profile.puntos + puntosAcreditados);
       const now = Date.now();
       const nuevoExpiraIso =
@@ -825,7 +852,9 @@ export default function App() {
         showToast(error.message);
         return false;
       }
-      showToast(`¡Código canjeado! +${formatPoints(Number(data ?? 500))} pts`);
+      showToast(
+        `¡Código canjeado! +${formatPoints(Number(data ?? REFERRAL_REWARD_POINTS))} pts`
+      );
       await loadUserWorkspace(profile.id);
       return true;
     } finally {

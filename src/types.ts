@@ -163,7 +163,7 @@ export const SHORT_CATEGORIES: ShortCategoryDef[] = [
 
 export const DEFAULT_TIMEWALL_OID = 'ad0818ba7fba9b13';
 export const DEFAULT_BITLABS_TOKEN = '87875a6a-de40-45c0-abdc-4d0a37538203';
-export const COINS_PER_USD = 10000;
+export const COINS_PER_USD = 100000;
 export const PAYPAL_WITHDRAW_AMOUNTS = [5, 10, 25, 50, 100] as const;
 
 export const NEW_USER_BONUS_USD = 1;
@@ -181,9 +181,9 @@ export interface PiggyBankPhase {
 }
 
 export const PIGGY_BANK_PHASES: PiggyBankPhase[] = [
-  { fase: 1, usd: 1, points: 10000, shortsTarget: 15, adsTarget: 5, offersOrReferralsTarget: 1 },
-  { fase: 2, usd: 3, points: 30000, shortsTarget: 30, adsTarget: 12, offersOrReferralsTarget: 2 },
-  { fase: 3, usd: 5, points: 50000, shortsTarget: 50, adsTarget: 25, offersOrReferralsTarget: 5 },
+  { fase: 1, usd: 1, points: 100000, shortsTarget: 15, adsTarget: 5, offersOrReferralsTarget: 1 },
+  { fase: 2, usd: 3, points: 300000, shortsTarget: 30, adsTarget: 12, offersOrReferralsTarget: 2 },
+  { fase: 3, usd: 5, points: 500000, shortsTarget: 50, adsTarget: 25, offersOrReferralsTarget: 5 },
 ];
 
 export interface ActiveTimeChest {
@@ -196,11 +196,11 @@ export interface ActiveTimeChest {
 }
 
 export const ACTIVE_TIME_CHESTS: ActiveTimeChest[] = [
-  { nivel: 1, key: 'cofre_5m', minutes: 5, seconds: 5 * 60, label: '5 min', points: 20 },
-  { nivel: 2, key: 'cofre_10m', minutes: 10, seconds: 10 * 60, label: '10 min', points: 40 },
-  { nivel: 3, key: 'cofre_20m', minutes: 20, seconds: 20 * 60, label: '20 min', points: 80 },
-  { nivel: 4, key: 'cofre_30m', minutes: 30, seconds: 30 * 60, label: '30 min', points: 150 },
-  { nivel: 5, key: 'cofre_45m', minutes: 45, seconds: 45 * 60, label: '45 min', points: 300 },
+  { nivel: 1, key: 'cofre_5m', minutes: 5, seconds: 5 * 60, label: '5 min', points: 200 },
+  { nivel: 2, key: 'cofre_10m', minutes: 10, seconds: 10 * 60, label: '10 min', points: 400 },
+  { nivel: 3, key: 'cofre_20m', minutes: 20, seconds: 20 * 60, label: '20 min', points: 800 },
+  { nivel: 4, key: 'cofre_30m', minutes: 30, seconds: 30 * 60, label: '30 min', points: 1500 },
+  { nivel: 5, key: 'cofre_45m', minutes: 45, seconds: 45 * 60, label: '45 min', points: 3000 },
 ];
 
 export const DEFAULT_CONFIG: AppConfig = {
@@ -218,9 +218,9 @@ export const DEFAULT_CONFIG: AppConfig = {
 export const SUPPORT_EMAIL = 'soporte.viberush@gmail.com';
 export const PAYPAL_LOGO_SRC = '/assets/aistudio/Paypal_2014_logo__1__679be2a1.png';
 
-export const STREAK_BASE_POINTS = 20;
+export const STREAK_BASE_POINTS = 200;
 export const STREAK_MULTIPLIERS = [1, 1.5, 2, 2.5, 3.25, 4, 5];
-export const STREAK_REWARDS = [20, 30, 40, 50, 65, 80, 100];
+export const STREAK_REWARDS = [200, 300, 400, 500, 650, 800, 1000];
 
 export const DEFAULT_FALLBACK_TASKS: Tarea[] = [
   {
@@ -229,7 +229,7 @@ export const DEFAULT_FALLBACK_TASKS: Tarea[] = [
     titulo: 'Revisar seguridad de tu perfil',
     descripcion: 'Verifica que tu correo y teléfono estén vinculados correctamente.',
     url_externa: null,
-    recompensa_puntos: 40,
+    recompensa_puntos: 400,
     tiempo_estimado: '1 min',
     activa: true,
     orden: 1,
@@ -240,7 +240,7 @@ export const DEFAULT_FALLBACK_TASKS: Tarea[] = [
     titulo: 'Explorar campañas destacadas',
     descripcion: 'Revisa las ofertas activas en el muro de socios.',
     url_externa: 'https://uplcm.com/4/12608658',
-    recompensa_puntos: 60,
+    recompensa_puntos: 600,
     tiempo_estimado: '2 min',
     activa: true,
     orden: 2,
@@ -251,7 +251,7 @@ export const DEFAULT_FALLBACK_TASKS: Tarea[] = [
     titulo: 'Compartir tu enlace de invitación',
     descripcion: 'Envía tu enlace único a un amigo en Web o Android.',
     url_externa: null,
-    recompensa_puntos: 80,
+    recompensa_puntos: 800,
     tiempo_estimado: '2 min',
     activa: true,
     orden: 3,
@@ -262,7 +262,7 @@ export const DEFAULT_FALLBACK_TASKS: Tarea[] = [
     titulo: 'Responder encuesta rápida del día',
     descripcion: 'Cuéntanos qué tipo de recompensas prefieres recibir.',
     url_externa: null,
-    recompensa_puntos: 120,
+    recompensa_puntos: 1200,
     tiempo_estimado: '4 min',
     activa: true,
     orden: 4,
@@ -270,9 +270,9 @@ export const DEFAULT_FALLBACK_TASKS: Tarea[] = [
 ];
 
 export const AD_DURATION_SECONDS = 15;
-export const AD_REWARD_POINTS = 10;
-export const SHORT_REWARD_POINTS = 10;
-export const REFERRAL_REWARD_POINTS = 500;
+export const AD_REWARD_POINTS = 100;
+export const SHORT_REWARD_POINTS = 100;
+export const REFERRAL_REWARD_POINTS = 5000;
 export const SPONSORED_DIRECT_URL = 'https://uplcm.com/4/12608658';
 
 export function formatPoints(value: number): string {

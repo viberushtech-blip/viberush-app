@@ -155,7 +155,7 @@ export function EarnScreen({
     return [
       `Retiro mínimo por PayPal: $5.00 USD (${formatPoints(5 * COINS_PER_USD)} monedas)`,
       'Completa 15 Shorts y desbloquea tu Fase 1 ($1.00 USD) en la Alcancía',
-      'Invita amigos y ambos reciben +500 monedas verificadas',
+      `Invita amigos y ambos reciben +${formatPoints(REFERRAL_REWARD_POINTS)} monedas verificadas`,
     ];
   }, [ranking]);
 
@@ -450,7 +450,7 @@ export function EarnScreen({
           className="relative z-10 mx-2 -mt-7 rounded-3xl border border-slate-100 bg-white px-2 py-4 shadow-[0_10px_28px_rgba(244,63,94,0.12)] dark:border-slate-800 dark:bg-[#131720] sm:mx-4 sm:px-4"
         >
           <div className="grid grid-cols-4 gap-1.5 sm:gap-4">
-            {/* Shortcut 1: Ver Videos (+10) */}
+            {/* Shortcut 1: Ver Videos (+100) */}
             <button
               type="button"
               onClick={onGoShorts}
@@ -460,7 +460,7 @@ export function EarnScreen({
                 <ShortcutVideoSvg className="h-12 w-12 transition-transform group-hover:scale-105 sm:h-14 sm:w-14" />
                 <span className="-mt-2.5 flex items-center gap-0.5 rounded-full bg-gradient-to-r from-[#FF3B6B] to-[#E11D48] px-2 py-0.5 font-mono text-[10px] font-extrabold leading-none text-white shadow-sm ring-2 ring-white dark:ring-[#131720]">
                   <CoinIcon className="h-2.5 w-2.5 shrink-0" />
-                  +10
+                  +100
                 </span>
               </span>
               <span className="mt-0.5 text-center text-[11px] font-bold leading-tight text-slate-800 dark:text-slate-100 sm:text-xs">
@@ -468,7 +468,7 @@ export function EarnScreen({
               </span>
             </button>
 
-            {/* Shortcut 2: Invitar (+500) */}
+            {/* Shortcut 2: Invitar (+5,000) */}
             <button
               type="button"
               onClick={() => scrollToSection('invita-gana')}
@@ -478,7 +478,7 @@ export function EarnScreen({
                 <ShortcutInviteSvg className="h-12 w-12 transition-transform group-hover:scale-105 sm:h-14 sm:w-14" />
                 <span className="-mt-2.5 flex items-center gap-0.5 rounded-full bg-gradient-to-r from-[#FF3B6B] to-[#E11D48] px-2 py-0.5 font-mono text-[10px] font-extrabold leading-none text-white shadow-sm ring-2 ring-white dark:ring-[#131720]">
                   <CoinIcon className="h-2.5 w-2.5 shrink-0" />
-                  +500
+                  +5,000
                 </span>
               </span>
               <span className="mt-0.5 text-center text-[11px] font-bold leading-tight text-slate-800 dark:text-slate-100 sm:text-xs">
@@ -486,7 +486,7 @@ export function EarnScreen({
               </span>
             </button>
 
-            {/* Shortcut 3: Muro Ofertas (+50K) */}
+            {/* Shortcut 3: Muro Ofertas (+500K) */}
             <button
               type="button"
               onClick={() => scrollToSection('muro-ofertas')}
@@ -496,7 +496,7 @@ export function EarnScreen({
                 <ShortcutOfferwallSvg className="h-12 w-12 transition-transform group-hover:scale-105 sm:h-14 sm:w-14" />
                 <span className="-mt-2.5 flex items-center gap-0.5 rounded-full bg-gradient-to-r from-[#FF3B6B] to-[#E11D48] px-2 py-0.5 font-mono text-[10px] font-extrabold leading-none text-white shadow-sm ring-2 ring-white dark:ring-[#131720]">
                   <CoinIcon className="h-2.5 w-2.5 shrink-0" />
-                  +50K
+                  +500K
                 </span>
               </span>
               <span className="mt-0.5 text-center text-[11px] font-bold leading-tight text-slate-800 dark:text-slate-100 sm:text-xs">
@@ -531,7 +531,7 @@ export function EarnScreen({
             Invitar Amigos
           </h2>
           <span className="rounded-full bg-gradient-to-r from-[#FF3B6B] to-[#E11D48] px-2.5 py-0.5 font-mono text-[10px] font-extrabold text-white">
-            +{REFERRAL_REWARD_POINTS} pts
+            +{formatPoints(REFERRAL_REWARD_POINTS)} pts
           </span>
         </div>
 
@@ -616,7 +616,7 @@ export function EarnScreen({
                         : 'text-amber-500 dark:text-amber-400'
                   }`}
                 >
-                  +{chest.points}
+                  +{formatPoints(chest.points)}
                 </span>
 
                 <TreasureChestSvg
@@ -1074,7 +1074,7 @@ export function EarnScreen({
                       <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
                         {effectivePrimaryWall === 'bitlabs'
                           ? 'Completa encuestas y ofertas verificadas en BitLabs para sumar monedas rápido.'
-                          : 'Completa juegos, ofertas y tareas de +1,000 a +50,000 monedas con TimeWall.'}
+                          : 'Completa juegos, ofertas y tareas de +10,000 a +500,000 monedas con TimeWall.'}
                       </p>
                     </div>
                   </div>
@@ -1242,7 +1242,7 @@ export function EarnScreen({
             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
               Comparte tu enlace único. Ambos reciben{' '}
               <span className="font-mono font-semibold text-slate-900 dark:text-white">
-                +{REFERRAL_REWARD_POINTS} pts
+                +{formatPoints(REFERRAL_REWARD_POINTS)} pts
               </span>{' '}
               al registrarse y te ayuda a desbloquear la Alcancía de Recompensas.
             </p>
