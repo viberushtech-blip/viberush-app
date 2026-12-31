@@ -546,6 +546,49 @@ begin
 end;
 $$;
 
+-- Reclamar cofre de tiempo activo por nivel (1: 5m/+20, 2: 10m/+40, 3: 20m/+80, 4: 30m/+150, 5: 45m/+300)
+create or replace function public.reclamar_cofre_tiempo(p_nivel integer)
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_perfil public.perfiles;
+  v_key text;
+  v_label text;
+  v_reward integer;
+begin
+  if v_uid is null then
+    raise exception 'Debes iniciar sesión';
+  end if;
+
+  case p_nivel
+    when 1 then v_key := 'cofre_5m';  v_label := '5 min';  v_reward := 20;
+    when 2 then v_key := 'cofre_10m'; v_label := '10 min'; v_reward := 40;
+    when 3 then v_key := 'cofre_20m'; v_label := '20 min'; v_reward := 80;
+    when 4 then v_key := 'cofre_30m'; v_label := '30 min'; v_reward := 150;
+    when 5 then v_key := 'cofre_45m'; v_label := '45 min'; v_reward := 300;
+    else raise exception 'Nivel de cofre inválido';
+  end case;
+
+  select * into v_perfil from public.perfiles where id = v_uid for update;
+  if v_perfil.bloqueado then
+    raise exception 'Tu cuenta se encuentra bloqueada';
+  end if;
+
+  insert into public.tareas_completadas (user_id, tarea_key, fecha)
+  values (v_uid, v_key, current_date);
+
+  update public.perfiles set puntos = puntos + v_reward where id = v_uid;
+  insert into public.historial_puntos (user_id, tipo, descripcion, puntos)
+  values (v_uid, 'tarea', 'Cofre tiempo activo (' || v_label || ')', v_reward);
+
+  return v_reward;
+end;
+$$;
+
 -- Canjear código de referido (+500 pts para ambos)
 create or replace function public.canjear_referido(p_codigo text)
 returns integer

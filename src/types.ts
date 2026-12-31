@@ -162,6 +162,7 @@ export const NEW_USER_BONUS_ADS_TARGET = 3;
 export const NEW_USER_BONUS_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 export interface ActiveTimeChest {
+  nivel: 1 | 2 | 3 | 4 | 5;
   key: 'cofre_5m' | 'cofre_10m' | 'cofre_20m' | 'cofre_30m' | 'cofre_45m';
   minutes: number;
   seconds: number;
@@ -170,11 +171,11 @@ export interface ActiveTimeChest {
 }
 
 export const ACTIVE_TIME_CHESTS: ActiveTimeChest[] = [
-  { key: 'cofre_5m', minutes: 5, seconds: 5 * 60, label: '5 min', points: 20 },
-  { key: 'cofre_10m', minutes: 10, seconds: 10 * 60, label: '10 min', points: 40 },
-  { key: 'cofre_20m', minutes: 20, seconds: 20 * 60, label: '20 min', points: 80 },
-  { key: 'cofre_30m', minutes: 30, seconds: 30 * 60, label: '30 min', points: 150 },
-  { key: 'cofre_45m', minutes: 45, seconds: 45 * 60, label: '45 min', points: 300 },
+  { nivel: 1, key: 'cofre_5m', minutes: 5, seconds: 5 * 60, label: '5 min', points: 20 },
+  { nivel: 2, key: 'cofre_10m', minutes: 10, seconds: 10 * 60, label: '10 min', points: 40 },
+  { nivel: 3, key: 'cofre_20m', minutes: 20, seconds: 20 * 60, label: '20 min', points: 80 },
+  { nivel: 4, key: 'cofre_30m', minutes: 30, seconds: 30 * 60, label: '30 min', points: 150 },
+  { nivel: 5, key: 'cofre_45m', minutes: 45, seconds: 45 * 60, label: '45 min', points: 300 },
 ];
 
 export const DEFAULT_CONFIG: AppConfig = {

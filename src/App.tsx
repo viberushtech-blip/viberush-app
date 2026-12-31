@@ -606,20 +606,36 @@ export default function App() {
     if (!supabase || !profile) return;
     setBusyKey(chest.key);
     try {
-      const { data, error } = await supabase.rpc('reclamar_recompensa', {
-        p_tipo: 'cofre_tiempo',
-        p_tarea_key: chest.key,
-        p_descripcion: `Cofre tiempo activo (${chest.label})`,
+      const { data, error } = await supabase.rpc('reclamar_cofre_tiempo', {
+        p_nivel: chest.nivel,
       });
       if (error) {
-        if (error.message.toLowerCase().includes('inválido')) {
-          showToast('Actualiza supabase/schema.sql en Supabase para habilitar los cofres.');
+        if (error.message.toLowerCase().includes('reclamar_cofre_tiempo')) {
+          showToast('Actualiza supabase/schema.sql en Supabase para habilitar reclamar_cofre_tiempo.');
         } else {
           showToast(error.message);
         }
         return;
       }
-      showToast(`¡Cofre ${chest.label} abierto! +${formatPoints(Number(data ?? chest.points))} pts`);
+      const earned = Number(data ?? chest.points);
+      setProfile((prev) =>
+        prev ? { ...prev, puntos: prev.puntos + earned } : prev
+      );
+      setCompletedTaskKeys((prev) =>
+        prev.includes(chest.key) ? prev : [...prev, chest.key]
+      );
+      setHistory((prev) => [
+        {
+          id: `temp-chest-${Date.now()}`,
+          user_id: profile.id,
+          tipo: 'tarea',
+          descripcion: `Cofre tiempo activo (${chest.label})`,
+          puntos: earned,
+          created_at: new Date().toISOString(),
+        },
+        ...prev,
+      ]);
+      showToast(`¡Cofre ${chest.label} abierto! +${formatPoints(earned)} pts`);
       await loadUserWorkspace(profile.id);
     } finally {
       setBusyKey(null);
