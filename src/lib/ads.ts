@@ -2,6 +2,7 @@ const NATIVE_VIDEO_TIMEOUT_MS = 3500;
 
 interface AndroidAdsBridge {
   showRewardedAd?: () => void;
+  showAppodealRewarded?: () => void;
   showStartIoRewarded?: () => void;
   showUnityRewarded?: () => void;
 }
@@ -56,12 +57,12 @@ export function cleanupAdCash(): void {
 }
 
 /**
- * Plays a 100% in-app native fullscreen rewarded video (Start.io 200791534 / Unity Ads 800574141).
+ * Plays a 100% in-app native fullscreen rewarded video in waterfall order:
+ * Appodeal -> Start.io (200791534) -> Unity Ads (800574141) -> 10s internal Adsterra player.
  * NEVER opens Chrome, Browser.open, window.open, or any external website.
  * Immediately pauses background YouTube Shorts and notifies onRewarded only when
  * the native SDK emits `nativeVideoRewarded` (or legacy `unityAdRewarded`).
- * Calls onUnavailable promptly when native inventory is missing or on web so the
- * caller can open the clean 10s in-app Adsterra sponsored player.
+ * Calls onUnavailable promptly on `unityAdFallback` / `nativeVideoUnavailable` or on web.
  */
 export function playNativeRewardedAd(options: {
   onStarted?: () => void;

@@ -72,7 +72,42 @@ jobs:
           npx cap sync android
           chmod +x android/gradlew
           
-          # Add Start.io and Unity Ads dependencies to android/app/build.gradle
+          # Add Appodeal Maven repository to android/build.gradle and android/settings.gradle (if present)
+          python3 - <<'PYEOF'
+          import os, re
+          repo_line = '        maven { url "https://artifactory.appodeal.com/appodeal" }'
+          if os.path.isfile("android/build.gradle"):
+              with open("android/build.gradle", "r", encoding="utf-8") as f:
+                  bg = f.read()
+              if "artifactory.appodeal.com/appodeal" not in bg:
+                  if re.search(r'allprojects\s*\{\s*repositories\s*\{', bg):
+                      bg = re.sub(
+                          r'(allprojects\s*\{\s*repositories\s*\{)',
+                          r'\1\n' + repo_line,
+                          bg,
+                          count=1,
+                      )
+                  elif "repositories {" in bg:
+                      bg = bg.replace("repositories {", "repositories {\n" + repo_line, 1)
+                  with open("android/build.gradle", "w", encoding="utf-8") as f:
+                      f.write(bg)
+                  print("Added Appodeal Maven repo to android/build.gradle")
+          if os.path.isfile("android/settings.gradle"):
+              with open("android/settings.gradle", "r", encoding="utf-8") as f:
+                  sg = f.read()
+              if "artifactory.appodeal.com/appodeal" not in sg and re.search(r'dependencyResolutionManagement\s*\{', sg):
+                  sg = re.sub(
+                      r'(dependencyResolutionManagement\s*\{[\s\S]*?repositories\s*\{)',
+                      r'\1\n' + repo_line,
+                      sg,
+                      count=1,
+                  )
+                  with open("android/settings.gradle", "w", encoding="utf-8") as f:
+                      f.write(sg)
+                  print("Added Appodeal Maven repo to android/settings.gradle")
+          PYEOF
+
+          # Add Appodeal, Start.io and Unity Ads dependencies to android/app/build.gradle
           GRADLE_FILE="android/app/build.gradle"
           if [ -f "$GRADLE_FILE" ]; then
             python3 - <<'PYEOF'
@@ -80,6 +115,8 @@ jobs:
           with open(path, "r", encoding="utf-8") as f:
               content = f.read()
           deps_to_add = []
+          if "com.appodeal.ads:sdk" not in content:
+              deps_to_add.append("    implementation 'com.appodeal.ads:sdk:3.3.2.+'")
           if "com.startapp:inapp-sdk" not in content:
               deps_to_add.append("    implementation 'com.startapp:inapp-sdk:5.1.0'")
           if "com.unity3d.ads:unity-ads" not in content:
@@ -87,13 +124,15 @@ jobs:
           if deps_to_add and "dependencies {" in content:
               injection = "dependencies {\n" + "\n".join(deps_to_add)
               content = content.replace("dependencies {", injection, 1)
-              with open(path, "w", encoding="utf-8") as f:
-                  f.write(content)
-              print("Added Start.io and Unity Ads dependencies to build.gradle")
+          if "multiDexEnabled" not in content and "defaultConfig {" in content:
+              content = content.replace("defaultConfig {", "defaultConfig {\n        multiDexEnabled true", 1)
+          with open(path, "w", encoding="utf-8") as f:
+              f.write(content)
+          print("Updated android/app/build.gradle with Appodeal, Start.io and Unity Ads dependencies")
           PYEOF
           fi
 
-          # Inject Start.io + Unity Ads waterfall, AndroidAds JS interface, WindowCompat system bar safety, and smart OnBackPressedCallback into MainActivity.java
+          # Inject Appodeal -> Start.io -> Unity Ads waterfall, AndroidAds JS interface, WindowCompat system bar safety, and smart OnBackPressedCallback into MainActivity.java
           python3 - <<'PYEOF'
           import os, glob, re
           paths = glob.glob("android/app/src/main/java/**/MainActivity.java", recursive=True)
@@ -104,7 +143,7 @@ jobs:
               with open(path, "r", encoding="utf-8") as f:
                   code = f.read()
 
-              if "StartAppSDK" not in code or "UnityAds" not in code or "AndroidAds" not in code:
+              if "Appodeal" not in code or "StartAppSDK" not in code or "UnityAds" not in code or "AndroidAds" not in code:
                   pkg_match = re.search(r'^\s*package\s+[^;]+;\s*', code, flags=re.MULTILINE)
                   pkg_line = pkg_match.group(0) if pkg_match else ""
                   code_no_pkg = code.replace(pkg_line, "", 1) if pkg_match else code
@@ -114,6 +153,8 @@ jobs:
           import android.webkit.JavascriptInterface;
           import androidx.activity.OnBackPressedCallback;
           import androidx.core.view.WindowCompat;
+          import com.appodeal.ads.Appodeal;
+          import com.appodeal.ads.RewardedVideoCallbacks;
           import com.getcapacitor.BridgeActivity;
           import com.startapp.sdk.adsbase.Ad;
           import com.startapp.sdk.adsbase.StartAppAd;
@@ -138,10 +179,12 @@ jobs:
 
                   body = """
               private long backPressedTime = 0;
+              private final String APPODEAL_APP_KEY = "6c971aac5d381c9b4fd6e90022aba37e0f03562d2bfae863";
               private final String STARTIO_APP_ID = "200791534";
               private final String GAME_ID = "800574141";
               private final String PLACEMENT_ID = "BP_Rewarded_Android";
 
+              private boolean appodealVideoCompleted = false;
               private StartAppAd preloadedStartIoAd = null;
               private boolean isStartIoReady = false;
               private boolean isStartIoLoading = false;
@@ -158,6 +201,10 @@ jobs:
                           );
                       }
                   });
+              }
+
+              private void dispatchFallbackEvent() {
+                  dispatchJsEvent("unityAdFallback");
               }
 
               private void preloadStartIoRewarded() {
@@ -220,7 +267,7 @@ jobs:
                           android.util.Log.e("UnityAds", "Show Failed: " + message);
                           preloadUnityRewarded();
                           preloadStartIoRewarded();
-                          dispatchJsEvent("nativeVideoUnavailable");
+                          dispatchFallbackEvent();
                       }
 
                       @Override
@@ -238,7 +285,7 @@ jobs:
                           if (state == UnityAds.UnityAdsShowCompletionState.COMPLETED) {
                               dispatchJsEvent("nativeVideoRewarded");
                           } else {
-                              dispatchJsEvent("nativeVideoUnavailable");
+                              dispatchFallbackEvent();
                           }
                       }
                   });
@@ -252,7 +299,7 @@ jobs:
                       }
                       if (!isUnityInitialized) {
                           preloadStartIoRewarded();
-                          dispatchJsEvent("nativeVideoUnavailable");
+                          dispatchFallbackEvent();
                           return;
                       }
                       UnityAds.load(PLACEMENT_ID, new UnityAdsLoadOptions(), new IUnityAdsLoadListener() {
@@ -270,7 +317,7 @@ jobs:
                               android.util.Log.e("UnityAds", "Load Failed: " + message);
                               preloadStartIoRewarded();
                               preloadUnityRewarded();
-                              dispatchJsEvent("nativeVideoUnavailable");
+                              dispatchFallbackEvent();
                           }
                       });
                   });
@@ -300,7 +347,7 @@ jobs:
                               public void adHidden(Ad ad) {
                                   preloadStartIoRewarded();
                                   if (!videoCompleted[0]) {
-                                      dispatchJsEvent("nativeVideoUnavailable");
+                                      dispatchFallbackEvent();
                                   }
                               }
 
@@ -316,12 +363,12 @@ jobs:
                               public void adNotDisplayed(Ad ad) {
                                   android.util.Log.w("StartIO", "Preloaded video not displayed");
                                   preloadStartIoRewarded();
-                                  if (fallbackToUnity) showUnityRewardedAd(); else dispatchJsEvent("nativeVideoUnavailable");
+                                  if (fallbackToUnity) showUnityRewardedAd(); else dispatchFallbackEvent();
                               }
                           });
                           if (!shown) {
                               preloadStartIoRewarded();
-                              if (fallbackToUnity) showUnityRewardedAd(); else dispatchJsEvent("nativeVideoUnavailable");
+                              if (fallbackToUnity) showUnityRewardedAd(); else dispatchFallbackEvent();
                           }
                           return;
                       }
@@ -331,7 +378,30 @@ jobs:
                       if (fallbackToUnity) {
                           showUnityRewardedAd();
                       } else {
-                          dispatchJsEvent("nativeVideoUnavailable");
+                          dispatchFallbackEvent();
+                      }
+                  });
+              }
+
+              private void showAppodealWaterfall(final boolean allowFallback) {
+                  runOnUiThread(() -> {
+                      try {
+                          if (Appodeal.isLoaded(Appodeal.REWARDED_VIDEO)) {
+                              appodealVideoCompleted = false;
+                              boolean shown = Appodeal.show(MainActivity.this, Appodeal.REWARDED_VIDEO);
+                              if (shown) {
+                                  dispatchJsEvent("nativeVideoStarted");
+                                  return;
+                              }
+                              android.util.Log.w("Appodeal", "Appodeal.show returned false; cascading to Start.io");
+                          }
+                      } catch (Exception e) {
+                          android.util.Log.e("Appodeal", "Error showing Appodeal rewarded video: " + e.getMessage());
+                      }
+                      if (allowFallback) {
+                          showStartIoRewardedInternal(true);
+                      } else {
+                          dispatchFallbackEvent();
                       }
                   });
               }
@@ -352,13 +422,65 @@ jobs:
                   // Keep Android system navigation bar (Triangle, Circle, Square) visible and non-overlapping
                   WindowCompat.setDecorFitsSystemWindows(getWindow(), true);
 
-                  // Initialize Start.io SDK (returnAds = false), disable automatic ads, and preload immediately
+                  // 1) Initialize Appodeal SDK (first priority in rewarded video waterfall)
+                  try {
+                      Appodeal.setRewardedVideoCallbacks(new RewardedVideoCallbacks() {
+                          @Override
+                          public void onRewardedVideoLoaded(boolean isPrecache) {
+                              android.util.Log.d("Appodeal", "Rewarded video loaded (precache=" + isPrecache + ")");
+                          }
+
+                          @Override
+                          public void onRewardedVideoFailedToLoad() {
+                              android.util.Log.w("Appodeal", "Rewarded video failed to load");
+                          }
+
+                          @Override
+                          public void onRewardedVideoShown() {
+                              dispatchJsEvent("nativeVideoStarted");
+                          }
+
+                          @Override
+                          public void onRewardedVideoShowFailed() {
+                              android.util.Log.w("Appodeal", "Rewarded video show failed; cascading to Start.io");
+                              showStartIoRewardedInternal(true);
+                          }
+
+                          @Override
+                          public void onRewardedVideoFinished(double amount, String currency) {
+                              appodealVideoCompleted = true;
+                              android.util.Log.d("Appodeal", "Rewarded video finished: " + amount + " " + currency);
+                              dispatchJsEvent("nativeVideoRewarded");
+                          }
+
+                          @Override
+                          public void onRewardedVideoClosed(boolean finished) {
+                              if (!finished && !appodealVideoCompleted) {
+                                  dispatchFallbackEvent();
+                              }
+                              appodealVideoCompleted = false;
+                          }
+
+                          @Override
+                          public void onRewardedVideoExpired() {
+                              android.util.Log.w("Appodeal", "Rewarded video expired");
+                          }
+
+                          @Override
+                          public void onRewardedVideoClicked() {}
+                      });
+                      Appodeal.initialize(this, APPODEAL_APP_KEY, Appodeal.REWARDED_VIDEO);
+                  } catch (Exception e) {
+                      android.util.Log.e("Appodeal", "Initialization error: " + e.getMessage());
+                  }
+
+                  // 2) Initialize Start.io SDK (returnAds = false), disable automatic ads, and preload immediately
                   StartAppSDK.init(this, STARTIO_APP_ID, false);
                   StartAppAd.disableSplash();
                   StartAppAd.disableAutoInterstitial();
                   preloadStartIoRewarded();
 
-                  // Initialize Unity Ads (Production mode: testMode = false) and preload immediately when ready
+                  // 3) Initialize Unity Ads (Production mode: testMode = false) and preload immediately when ready
                   UnityAds.initialize(getApplicationContext(), GAME_ID, false, new IUnityAdsInitializationListener() {
                       @Override
                       public void onInitializationComplete() {
@@ -373,9 +495,14 @@ jobs:
                       }
                   });
 
-                  // Add JavaScript Interface for WebView: 100% in-app native video rewards
+                  // Add JavaScript Interface for WebView: Appodeal -> Start.io -> Unity Ads -> unityAdFallback (10s in-app player)
                   if (bridge != null && bridge.getWebView() != null) {
                       bridge.getWebView().addJavascriptInterface(new Object() {
+                          @JavascriptInterface
+                          public void showAppodealRewarded() {
+                              showAppodealWaterfall(false);
+                          }
+
                           @JavascriptInterface
                           public void showStartIoRewarded() {
                               showStartIoRewardedInternal(false);
@@ -388,7 +515,7 @@ jobs:
 
                           @JavascriptInterface
                           public void showRewardedAd() {
-                              showStartIoRewardedInternal(true);
+                              showAppodealWaterfall(true);
                           }
                       }, "AndroidAds");
                   }
@@ -429,7 +556,7 @@ jobs:
                       code = parts[0] + "public class MainActivity" + class_decl[0] + "{" + body + class_decl[1]
                       with open(path, "w", encoding="utf-8") as f:
                           f.write(code)
-                      print(f"Successfully injected Start.io + Unity Ads waterfall, WindowCompat & OnBackPressedCallback into {path}")
+                      print(f"Successfully injected Appodeal -> Start.io -> Unity Ads waterfall, WindowCompat & OnBackPressedCallback into {path}")
           PYEOF
 
       - name: Configure deep link, system navigation bars, hardware acceleration and VibeRush icons
