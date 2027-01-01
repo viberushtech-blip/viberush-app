@@ -66,6 +66,56 @@ jobs:
           fi
           npx cap sync android
           chmod +x android/gradlew
+          
+          # Inject Android back button handler (OnBackPressedCallback) into MainActivity.java
+          python3 - <<'PYEOF'
+          import os, glob
+          paths = glob.glob("android/app/src/main/java/**/MainActivity.java", recursive=True)
+          if not paths:
+              paths = glob.glob("android/app/src/main/java/*/*/MainActivity.java", recursive=True)
+          if paths:
+              path = paths[0]
+              with open(path, "r", encoding="utf-8") as f:
+                  code = f.read()
+              
+              if "OnBackPressedCallback" not in code:
+                  imports = "import android.os.Bundle;\nimport android.widget.Toast;\nimport androidx.activity.OnBackPressedCallback;\n"
+                  if "import android.os.Bundle;" not in code:
+                      code = imports + code
+                  
+                  body = """
+    private long backPressedTime = 0;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                if (bridge != null && bridge.getWebView() != null && bridge.getWebView().canGoBack()) {
+                    bridge.getWebView().goBack();
+                } else {
+                    if (backPressedTime + 2000 > System.currentTimeMillis()) {
+                        finish();
+                    } else {
+                        Toast.makeText(MainActivity.this, "Presiona atrás otra vez para salir", Toast.LENGTH_SHORT).show();
+                        backPressedTime = System.currentTimeMillis();
+                    }
+                }
+            }
+        });
+    }
+"""
+                  if "public class MainActivity" in code:
+                      # Insert inside class body
+                      parts = code.split("public class MainActivity", 1)
+                      class_decl = parts[1].split("{", 1)
+                      code = parts[0] + "public class MainActivity" + class_decl[0] + "{" + body + class_decl[1]
+                      with open(path, "w", encoding="utf-8") as f:
+                          f.write(code)
+                      print(f"Successfully injected OnBackPressedCallback into {path}")
+          PYEOF
 
       - name: Configure hardware acceleration and official VibeRush launcher icons
         run: |

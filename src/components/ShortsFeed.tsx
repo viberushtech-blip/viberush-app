@@ -868,7 +868,7 @@ export function ShortsFeed({
                           key={video.videoId}
                           src={embedUrl}
                           title={video.title}
-                          className="h-full w-full origin-center scale-[1.05] border-0"
+                          className="absolute h-[126%] -top-[13%] w-full border-0 pointer-events-auto origin-center"
                           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                           allowFullScreen
                           referrerPolicy="strict-origin-when-cross-origin"
