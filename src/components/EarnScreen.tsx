@@ -28,6 +28,7 @@ import {
 import { ProfileVerifyModal, SurveyModal } from './TaskSurveyModal';
 import { openExternalUrl } from '../lib/external';
 import { safeHttpUrl } from '../lib/supabase';
+import { showNativeOrFallbackAd } from '../lib/ads';
 import {
   ACTIVE_TIME_CHESTS,
   ADMAVEN_SMARTLINK_URL,
@@ -291,11 +292,19 @@ export function EarnScreen({
 
   const handleStartStreakX2 = () => {
     if (profile.bloqueado || streakClaimedToday) return;
-    setInAppAd({
-      url: ADMAVEN_SMARTLINK_URL,
-      title: 'Duplicar Bono Diario x2',
-      rewardText: `+${formatPoints(STREAK_REWARDS[activeDayIndex] * 2)} pts`,
-      kind: 'streak_x2',
+    showNativeOrFallbackAd({
+      onRewarded: () => {
+        void onClaimStreak(2);
+        onToast('¡Bono diario x2 acreditado con Unity Ads!');
+      },
+      fallbackOpenModal: () => {
+        setInAppAd({
+          url: ADMAVEN_SMARTLINK_URL,
+          title: 'Duplicar Bono Diario x2',
+          rewardText: `+${formatPoints(STREAK_REWARDS[activeDayIndex] * 2)} pts`,
+          kind: 'streak_x2',
+        });
+      },
     });
   };
 

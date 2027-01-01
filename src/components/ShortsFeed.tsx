@@ -17,7 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { InAppAdModal } from './InAppAdModal';
-import { CoinIcon } from './RewardArtwork';
+import { showNativeOrFallbackAd } from '../lib/ads';
 import { buildYouTubeEmbedUrl, fetchYouTubeShorts, getYouTubeThumbnail } from '../lib/youtube';
 import {
   AppConfig,
@@ -421,7 +421,29 @@ export function ShortsFeed({
 
   const handleStartX2Bonus = () => {
     if (!bonusVideo || claiming) return;
-    setX2AdModalOpen(true);
+    showNativeOrFallbackAd({
+      onRewarded: () => {
+        void handleClaimX2FromNative();
+      },
+      fallbackOpenModal: () => {
+        setX2AdModalOpen(true);
+      },
+    });
+  };
+
+  const handleClaimX2FromNative = async () => {
+    if (!bonusVideo || claiming) return;
+    setClaiming(true);
+    const ok = await onClaimShortReward(bonusVideo.videoId, bonusVideo.title, 2);
+    if (ok) {
+      setRewardedIds((prev) =>
+        prev.includes(bonusVideo.videoId) ? prev : [...prev, bonusVideo.videoId]
+      );
+      triggerCoinBurst(SHORT_REWARD_POINTS * 2);
+      onToast('¡Recompensa x2 acreditada con Unity Ads!');
+    }
+    setClaiming(false);
+    setBonusVideo(null);
   };
 
   const handleClaimX2FromModal = async () => {
