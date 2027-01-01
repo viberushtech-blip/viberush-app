@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { InAppAdModal } from './InAppAdModal';
+import { CoinIcon } from './RewardArtwork';
 import { showNativeOrFallbackAd } from '../lib/ads';
 import { buildYouTubeEmbedUrl, fetchYouTubeShorts, getYouTubeThumbnail } from '../lib/youtube';
 import {
@@ -372,10 +373,10 @@ export function ShortsFeed({
   useEffect(() => {
     if (
       !activeVideo ||
+      !activeVideo.videoId ||
       !pageVisible ||
-      limitReached ||
       isActiveRewarded ||
-      profile.bloqueado ||
+      profile?.bloqueado ||
       claiming
     ) {
       return;
@@ -385,21 +386,24 @@ export function ShortsFeed({
     const tickMs = 100;
 
     const timer = window.setInterval(() => {
-      setElapsedMs((prev) => Math.min(totalMs, prev + tickMs));
+      setElapsedMs((prev) => {
+        if (prev >= totalMs) return prev;
+        return Math.min(totalMs, prev + tickMs);
+      });
     }, tickMs);
 
     return () => window.clearInterval(timer);
-  }, [activeVideo, pageVisible, limitReached, isActiveRewarded, profile.bloqueado, claiming]);
+  }, [activeVideo, pageVisible, isActiveRewarded, profile?.bloqueado, claiming]);
 
   // Open floating Bonus Multiplier card once 12s ring completes
   useEffect(() => {
     const totalMs = SHORT_REWARD_DURATION_SECONDS * 1000;
     if (
       !activeVideo ||
+      !activeVideo.videoId ||
       elapsedMs < totalMs ||
-      limitReached ||
       isActiveRewarded ||
-      profile.bloqueado ||
+      profile?.bloqueado ||
       bonusVideo
     ) {
       return;
@@ -409,13 +413,15 @@ export function ShortsFeed({
     if (shownBonusRef.current.has(vid)) return;
     shownBonusRef.current.add(vid);
     triggerCoinBurst(SHORT_REWARD_POINTS);
-    setBonusVideo({ videoId: vid, title: activeVideo.title });
+    setBonusVideo({
+      videoId: vid,
+      title: String(activeVideo.title || 'YouTube Short'),
+    });
   }, [
     elapsedMs,
     activeVideo,
-    limitReached,
     isActiveRewarded,
-    profile.bloqueado,
+    profile?.bloqueado,
     bonusVideo,
     triggerCoinBurst,
   ]);
@@ -438,9 +444,11 @@ export function ShortsFeed({
     return () => window.removeEventListener('vr:android-back', handleBack);
   }, [activityOpen, bonusVideo, x2AdModalOpen, claiming]);
 
-  const handleClaimBaseReward = async (overrideVid?: string, overrideTitle?: string) => {
-    const targetVid = overrideVid || bonusVideo?.videoId;
-    const targetTitle = overrideTitle || bonusVideo?.title || 'YouTube Short';
+  const handleClaimBaseReward = async (overrideVid?: unknown, overrideTitle?: unknown) => {
+    const targetVid =
+      typeof overrideVid === 'string' && overrideVid ? overrideVid : bonusVideo?.videoId;
+    const targetTitle =
+      typeof overrideTitle === 'string' && overrideTitle ? overrideTitle : bonusVideo?.title || 'YouTube Short';
     if (!targetVid || claiming) return;
     const wasEnded = endedVideoId === targetVid;
     setClaiming(true);
@@ -459,12 +467,14 @@ export function ShortsFeed({
     setClaiming(false);
   };
 
-  const handleStartX2Bonus = (overrideVid?: string, overrideTitle?: string) => {
-    const targetVid = overrideVid || bonusVideo?.videoId;
-    const targetTitle = overrideTitle || bonusVideo?.title || 'YouTube Short';
+  const handleStartX2Bonus = (overrideVid?: unknown, overrideTitle?: unknown) => {
+    const targetVid =
+      typeof overrideVid === 'string' && overrideVid ? overrideVid : bonusVideo?.videoId;
+    const targetTitle =
+      typeof overrideTitle === 'string' && overrideTitle ? overrideTitle : bonusVideo?.title || 'YouTube Short';
     if (!targetVid || claiming) return;
-    if (overrideVid && overrideTitle) {
-      setBonusVideo({ videoId: overrideVid, title: overrideTitle });
+    if (typeof overrideVid === 'string' && typeof overrideTitle === 'string') {
+      setBonusVideo({ videoId: targetVid, title: targetTitle });
     }
     showNativeOrFallbackAd({
       onRewarded: () => {
@@ -476,9 +486,11 @@ export function ShortsFeed({
     });
   };
 
-  const handleClaimX2FromNative = async (overrideVid?: string, overrideTitle?: string) => {
-    const targetVid = overrideVid || bonusVideo?.videoId;
-    const targetTitle = overrideTitle || bonusVideo?.title || 'YouTube Short';
+  const handleClaimX2FromNative = async (overrideVid?: unknown, overrideTitle?: unknown) => {
+    const targetVid =
+      typeof overrideVid === 'string' && overrideVid ? overrideVid : bonusVideo?.videoId;
+    const targetTitle =
+      typeof overrideTitle === 'string' && overrideTitle ? overrideTitle : bonusVideo?.title || 'YouTube Short';
     if (!targetVid || claiming) return;
     const wasEnded = endedVideoId === targetVid;
     setClaiming(true);
@@ -670,9 +682,9 @@ export function ShortsFeed({
         {/* Top-left floating dark circular reward ring widget */}
         {activeVideo && (() => {
           const todayIso = new Date().toISOString().slice(0, 10);
-          const videosTodayCount = history.filter(
-            (h) => h.tipo === 'anuncio' && (h.created_at || '').startsWith(todayIso)
-          ).length || adsWatchedToday;
+          const videosTodayCount = (Array.isArray(history) ? history : []).filter(
+            (h) => h?.tipo === 'anuncio' && typeof h?.created_at === 'string' && h.created_at.startsWith(todayIso)
+          ).length || adsWatchedToday || 0;
           return (
             <div className="pointer-events-none absolute left-3 top-[max(1rem,env(safe-area-inset-top,0px))] z-20 flex flex-col items-center lg:left-5 lg:top-5">
               <button
@@ -680,10 +692,13 @@ export function ShortsFeed({
                 onClick={() => {
                   if (
                     !isActiveRewarded &&
-                    !profile.bloqueado &&
+                    !profile?.bloqueado &&
                     elapsedMs >= SHORT_REWARD_DURATION_SECONDS * 1000
                   ) {
-                    setBonusVideo({ videoId: activeVideo.videoId, title: activeVideo.title });
+                    setBonusVideo({
+                      videoId: activeVideo.videoId,
+                      title: String(activeVideo.title || 'YouTube Short'),
+                    });
                   }
                 }}
                 aria-label={
@@ -1319,17 +1334,19 @@ export function ShortsFeed({
               </button>
             </div>
 
-            <p className="mt-2 truncate text-xs text-slate-400">{bonusVideo.title}</p>
+            <p className="mt-2 truncate text-xs text-slate-400">
+              {typeof bonusVideo?.title === 'string' ? bonusVideo.title : 'YouTube Short'}
+            </p>
 
             <div className="mt-4 space-y-2.5">
               <button
                 type="button"
-                onClick={handleStartX2Bonus}
+                onClick={() => handleStartX2Bonus()}
                 disabled={claiming}
                 className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 px-4 text-sm font-extrabold text-slate-950 shadow-lg transition-transform hover:brightness-110 active:scale-[0.98] disabled:opacity-60"
               >
                 <Sparkles className="h-4 w-4" />
-                {`¡Multiplicar x2 (+${formatPoints(SHORT_REWARD_POINTS * 2)} pts)!`}
+                {`¡Multiplicar x2 (+${formatPoints(SHORT_REWARD_POINTS * 2)} monedas)!`}
               </button>
 
               <button
@@ -1337,7 +1354,7 @@ export function ShortsFeed({
                 onClick={handleOpenX4Chest}
                 className="flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-600/20 px-4 text-sm font-bold text-emerald-300 transition-colors hover:bg-emerald-600/30"
               >
-                {`¡Cofre x4 (+${formatPoints(SHORT_REWARD_POINTS * 4)} pts)!`}
+                {`¡Cofre x4 (+${formatPoints(SHORT_REWARD_POINTS * 4)} monedas)!`}
               </button>
 
               <button
@@ -1348,7 +1365,7 @@ export function ShortsFeed({
               >
                 {claiming
                   ? 'Acreditando...'
-                  : `Reclamar +${formatPoints(SHORT_REWARD_POINTS)} pts`}
+                  : `Reclamar +${formatPoints(SHORT_REWARD_POINTS)} monedas`}
               </button>
 
               <p className="pt-1 text-center text-[10px] leading-snug text-slate-400">
