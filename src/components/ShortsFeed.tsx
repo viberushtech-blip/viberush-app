@@ -203,6 +203,7 @@ export function ShortsFeed({
   const [claiming, setClaiming] = useState(false);
   const [bonusVideo, setBonusVideo] = useState<{ videoId: string; title: string } | null>(null);
   const [x2AdModalOpen, setX2AdModalOpen] = useState(false);
+  const [x2AdUrl, setX2AdUrl] = useState<string>(SPONSORED_DIRECT_URL);
   const [endedVideoId, setEndedVideoId] = useState<string | null>(null);
   const [iframeReloadCount, setIframeReloadCount] = useState<Record<string, number>>({});
   const [coinBurst, setCoinBurst] = useState<{ id: number; points: number } | null>(null);
@@ -478,7 +479,8 @@ export function ShortsFeed({
       onRewarded: () => {
         void handleClaimX2FromNative(targetVid, targetTitle);
       },
-      fallbackOpenModal: () => {
+      fallbackOpenModal: (smartlinkUrl) => {
+        setX2AdUrl(smartlinkUrl);
         setX2AdModalOpen(true);
       },
     });
@@ -1372,10 +1374,10 @@ export function ShortsFeed({
         </div>
       )}
 
-      {/* In-App Sponsored Ad Modal (Monetag x2 without leaving VibeRush) */}
+      {/* In-App Sponsored Ad Modal (rotating Monetag / AdMaven x2 without leaving VibeRush) */}
       <InAppAdModal
         open={Boolean(bonusVideo) && x2AdModalOpen}
-        url={SPONSORED_DIRECT_URL}
+        url={x2AdUrl}
         title="¡Multiplicar recompensa x2!"
         rewardText={`+${formatPoints(SHORT_REWARD_POINTS * 2)} pts`}
         durationSeconds={X2_VERIFY_SECONDS}

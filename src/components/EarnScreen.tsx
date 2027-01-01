@@ -28,7 +28,7 @@ import {
 import { ProfileVerifyModal, SurveyModal } from './TaskSurveyModal';
 import { openExternalUrl } from '../lib/external';
 import { safeHttpUrl } from '../lib/supabase';
-import { showNativeOrFallbackAd } from '../lib/ads';
+import { getNextSmartlinkUrl, showNativeOrFallbackAd } from '../lib/ads';
 import {
   ACTIVE_TIME_CHESTS,
   ADMAVEN_SMARTLINK_URL,
@@ -42,7 +42,6 @@ import {
   Perfil,
   REFERRAL_REWARD_POINTS,
   RankingEntry,
-  SPONSORED_DIRECT_URL,
   STREAK_MULTIPLIERS,
   STREAK_REWARDS,
   Tarea,
@@ -277,7 +276,7 @@ export function EarnScreen({
       return;
     }
     setInAppAd({
-      url: SPONSORED_DIRECT_URL,
+      url: getNextSmartlinkUrl(),
       title: 'Video recompensado',
       rewardText: `+${formatPoints(AD_REWARD_POINTS)} monedas`,
       kind: 'anuncio',
@@ -290,9 +289,9 @@ export function EarnScreen({
       onRewarded: () => {
         void onClaimStreak(2);
       },
-      fallbackOpenModal: () => {
+      fallbackOpenModal: (smartlinkUrl) => {
         setInAppAd({
-          url: ADMAVEN_SMARTLINK_URL,
+          url: smartlinkUrl,
           title: 'Duplicar Bono Diario x2',
           rewardText: `+${formatPoints(STREAK_REWARDS[activeDayIndex] * 2)} pts`,
           kind: 'streak_x2',
@@ -301,13 +300,13 @@ export function EarnScreen({
     });
   };
 
-  const handleStartSponsoredTaskModal = (task: Tarea, url: string) => {
+  const handleStartSponsoredTaskModal = (task: Tarea) => {
     if (profile.bloqueado) {
       onToast('Tu cuenta está bloqueada');
       return;
     }
     setInAppAd({
-      url,
+      url: getNextSmartlinkUrl(),
       title: task.titulo,
       rewardText: `+${formatPoints(task.recompensa_puntos)} pts`,
       kind: 'task',
@@ -767,7 +766,7 @@ export function EarnScreen({
                           <button
                             type="button"
                             disabled={profile.bloqueado}
-                            onClick={() => handleStartSponsoredTaskModal(task, externalUrl)}
+                            onClick={() => handleStartSponsoredTaskModal(task)}
                             className="flex h-9 min-w-[82px] items-center justify-center gap-1 whitespace-nowrap rounded-full bg-gradient-to-r from-[#FF4B77] to-[#E11D48] px-3.5 font-mono text-xs font-extrabold tabular-nums text-white shadow-sm shadow-rose-500/20 transition-transform hover:brightness-105 active:scale-95 disabled:opacity-60"
                           >
                             {renderRewardPill()}
