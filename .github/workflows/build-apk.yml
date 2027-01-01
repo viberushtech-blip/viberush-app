@@ -193,6 +193,63 @@ jobs:
                   });
               }
 
+              private void showStartIoRewardedInternal(final boolean fallbackToUnity) {
+                  final StartAppAd startAppAd = new StartAppAd(MainActivity.this);
+                  final boolean[] videoCompleted = { false };
+
+                  startAppAd.setVideoListener(new VideoListener() {
+                      @Override
+                      public void onVideoCompleted() {
+                          videoCompleted[0] = true;
+                          android.util.Log.d("StartIO", "Rewarded video completed");
+                          dispatchJsEvent("unityAdRewarded");
+                      }
+                  });
+
+                  startAppAd.loadAd(StartAppAd.AdMode.REWARDED_VIDEO, new AdEventListener() {
+                      @Override
+                      public void onReceiveAd(Ad ad) {
+                          android.util.Log.d("StartIO", "Rewarded video loaded");
+                          if (!startAppAd.isReady()) {
+                              if (fallbackToUnity) showUnityRewardedAd(); else dispatchJsEvent("unityAdFallback");
+                              return;
+                          }
+                          boolean shown = startAppAd.showAd(new AdDisplayListener() {
+                              @Override
+                              public void adHidden(Ad ad) {
+                                  if (!videoCompleted[0]) {
+                                      dispatchJsEvent("unityAdFallback");
+                                  }
+                              }
+
+                              @Override
+                              public void adDisplayed(Ad ad) {
+                                  dispatchJsEvent("unityAdStarted");
+                              }
+
+                              @Override
+                              public void adClicked(Ad ad) {}
+
+                              @Override
+                              public void adNotDisplayed(Ad ad) {
+                                  android.util.Log.w("StartIO", "Rewarded video not displayed");
+                                  if (fallbackToUnity) showUnityRewardedAd(); else dispatchJsEvent("unityAdFallback");
+                              }
+                          });
+                          if (!shown) {
+                              android.util.Log.w("StartIO", "showAd returned false");
+                              if (fallbackToUnity) showUnityRewardedAd(); else dispatchJsEvent("unityAdFallback");
+                          }
+                      }
+
+                      @Override
+                      public void onFailedToReceiveAd(Ad ad) {
+                          android.util.Log.w("StartIO", "Failed to load rewarded video");
+                          if (fallbackToUnity) showUnityRewardedAd(); else dispatchJsEvent("unityAdFallback");
+                      }
+                  });
+              }
+
               private void handleExitDoubleBack() {
                   if (backPressedTime + 2000 > System.currentTimeMillis()) {
                       finish();
@@ -227,67 +284,22 @@ jobs:
                       }
                   });
 
-                  // Add JavaScript Interface for WebView waterfall: Start.io -> Unity Ads -> Web Fallback
+                  // Add JavaScript Interface for WebView: explicit step methods + waterfall fallback
                   if (bridge != null && bridge.getWebView() != null) {
                       bridge.getWebView().addJavascriptInterface(new Object() {
                           @JavascriptInterface
+                          public void showStartIoRewarded() {
+                              runOnUiThread(() -> showStartIoRewardedInternal(false));
+                          }
+
+                          @JavascriptInterface
+                          public void showUnityRewarded() {
+                              showUnityRewardedAd();
+                          }
+
+                          @JavascriptInterface
                           public void showRewardedAd() {
-                              runOnUiThread(() -> {
-                                  final StartAppAd startAppAd = new StartAppAd(MainActivity.this);
-                                  final boolean[] videoCompleted = { false };
-
-                                  startAppAd.setVideoListener(new VideoListener() {
-                                      @Override
-                                      public void onVideoCompleted() {
-                                          videoCompleted[0] = true;
-                                          android.util.Log.d("StartIO", "Rewarded video completed");
-                                          dispatchJsEvent("unityAdRewarded");
-                                      }
-                                  });
-
-                                  startAppAd.loadAd(StartAppAd.AdMode.REWARDED_VIDEO, new AdEventListener() {
-                                      @Override
-                                      public void onReceiveAd(Ad ad) {
-                                          android.util.Log.d("StartIO", "Rewarded video loaded");
-                                          if (!startAppAd.isReady()) {
-                                              showUnityRewardedAd();
-                                              return;
-                                          }
-                                          boolean shown = startAppAd.showAd(new AdDisplayListener() {
-                                              @Override
-                                              public void adHidden(Ad ad) {
-                                                  if (!videoCompleted[0]) {
-                                                      dispatchJsEvent("unityAdFallback");
-                                                  }
-                                              }
-
-                                              @Override
-                                              public void adDisplayed(Ad ad) {
-                                                  dispatchJsEvent("unityAdStarted");
-                                              }
-
-                                              @Override
-                                              public void adClicked(Ad ad) {}
-
-                                              @Override
-                                              public void adNotDisplayed(Ad ad) {
-                                                  android.util.Log.w("StartIO", "Rewarded video not displayed; falling back to Unity Ads");
-                                                  showUnityRewardedAd();
-                                              }
-                                          });
-                                          if (!shown) {
-                                              android.util.Log.w("StartIO", "showAd returned false; falling back to Unity Ads");
-                                              showUnityRewardedAd();
-                                          }
-                                      }
-
-                                      @Override
-                                      public void onFailedToReceiveAd(Ad ad) {
-                                          android.util.Log.w("StartIO", "Failed to load rewarded video; falling back to Unity Ads");
-                                          showUnityRewardedAd();
-                                      }
-                                  });
-                              });
+                              runOnUiThread(() -> showStartIoRewardedInternal(true));
                           }
                       }, "AndroidAds");
                   }

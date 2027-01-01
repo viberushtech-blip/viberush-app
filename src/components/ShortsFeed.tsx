@@ -18,7 +18,6 @@ import {
 } from 'lucide-react';
 import { InAppAdModal } from './InAppAdModal';
 import { CoinIcon } from './RewardArtwork';
-import { showNativeOrFallbackAd } from '../lib/ads';
 import { buildYouTubeEmbedUrl, fetchYouTubeShorts, getYouTubeThumbnail } from '../lib/youtube';
 import {
   AppConfig,
@@ -476,95 +475,59 @@ export function ShortsFeed({
     if (typeof overrideVid === 'string' && typeof overrideTitle === 'string') {
       setBonusVideo({ videoId: targetVid, title: targetTitle });
     }
-    showNativeOrFallbackAd({
-      onRewarded: () => {
-        void handleClaimX2FromNative(targetVid, targetTitle);
-      },
-      fallbackOpenModal: (smartlinkUrl) => {
-        setX2AdMode('x2');
-        setX2AdUrl(smartlinkUrl);
-        setX2AdModalOpen(true);
-      },
-    });
+    setX2AdMode('x2');
+    setX2AdUrl(SPONSORED_DIRECT_URL);
+    setX2AdModalOpen(true);
   };
 
-  const handleClaimX2FromNative = async (overrideVid?: unknown, overrideTitle?: unknown) => {
-    const targetVid =
-      typeof overrideVid === 'string' && overrideVid ? overrideVid : bonusVideo?.videoId;
-    const targetTitle =
-      typeof overrideTitle === 'string' && overrideTitle ? overrideTitle : bonusVideo?.title || 'YouTube Short';
-    if (!targetVid || claiming) return;
-    const wasEnded = endedVideoId === targetVid;
-    setClaiming(true);
-    const ok = await onClaimShortReward(targetVid, targetTitle, 2);
-    if (ok) {
-      setRewardedIds((prev) =>
-        prev.includes(targetVid) ? prev : [...prev, targetVid]
-      );
-      triggerCoinBurst(SHORT_REWARD_POINTS * 2);
-      setEndedVideoId(null);
-      setBonusVideo(null);
-      if (wasEnded && activeIndex < videos.length - 1) {
-        window.setTimeout(() => scrollToIndex(activeIndex + 1), 350);
-      }
-    }
-    setClaiming(false);
-  };
-
-  const handleClaimX2FromModal = async () => {
-    if (!bonusVideo || claiming) return;
+  const handleClaimX2FromModal = async (): Promise<boolean> => {
+    if (!bonusVideo) return false;
     const targetVid = bonusVideo.videoId;
+    const targetTitle = bonusVideo.title;
     const wasEnded = endedVideoId === targetVid;
     setClaiming(true);
-    const ok = await onClaimShortReward(targetVid, bonusVideo.title, 2);
-    if (ok) {
-      setRewardedIds((prev) =>
-        prev.includes(targetVid) ? prev : [...prev, targetVid]
-      );
-      triggerCoinBurst(SHORT_REWARD_POINTS * 2);
-      setEndedVideoId(null);
-      setBonusVideo(null);
-      if (wasEnded && activeIndex < videos.length - 1) {
-        window.setTimeout(() => scrollToIndex(activeIndex + 1), 350);
+    try {
+      const ok = await onClaimShortReward(targetVid, targetTitle, 2);
+      if (ok) {
+        setRewardedIds((prev) =>
+          prev.includes(targetVid) ? prev : [...prev, targetVid]
+        );
+        triggerCoinBurst(SHORT_REWARD_POINTS * 2);
+        setEndedVideoId(null);
+        setBonusVideo(null);
+        setX2AdModalOpen(false);
+        if (wasEnded && activeIndex < videos.length - 1) {
+          window.setTimeout(() => scrollToIndex(activeIndex + 1), 350);
+        }
+        return true;
       }
+      return false;
+    } finally {
+      setClaiming(false);
     }
-    setClaiming(false);
-    setX2AdModalOpen(false);
   };
 
   const handleCancelX2Modal = () => {
-    if (claiming) return;
     setX2AdModalOpen(false);
-    onToast('Espera a que termine el anuncio para multiplicar x2');
   };
 
   const handleOpenX4Chest = () => {
     if (claiming) return;
-    showNativeOrFallbackAd({
-      onRewarded: () => {
-        setX2AdModalOpen(false);
-        setBonusVideo(null);
-        setEndedVideoId(null);
-        onGoOfferwall();
-      },
-      fallbackOpenModal: (smartlinkUrl) => {
-        setX2AdMode('x4');
-        setX2AdUrl(smartlinkUrl);
-        setX2AdModalOpen(true);
-      },
-    });
+    setX2AdMode('x4');
+    setX2AdUrl(SPONSORED_DIRECT_URL);
+    setX2AdModalOpen(true);
   };
 
-  const handleClaimFromRewardModal = async () => {
+  const handleClaimFromRewardModal = async (): Promise<boolean> => {
     if (x2AdMode === 'x4') {
       setX2AdModalOpen(false);
       setX2AdMode('x2');
       setBonusVideo(null);
       setEndedVideoId(null);
       onGoOfferwall();
-      return;
+      return true;
     }
-    await handleClaimX2FromModal();
+    return await handleClaimX2FromModal();
   };
 
   const handleDismissBonus = () => {
@@ -1390,7 +1353,7 @@ export function ShortsFeed({
               </button>
 
               <p className="pt-1 text-center text-[10px] leading-snug text-slate-400">
-                Los botones x2 y x4 abren el anuncio patrocinado integrado aquí mismo (15s).
+                Los botones x2 y x4 inician la secuencia obligatoria de 4 anuncios (1/4 → 4/4).
               </p>
             </div>
           </div>

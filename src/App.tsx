@@ -67,7 +67,13 @@ function resolveBalanceAndEarned(
   prevPuntos: number,
   expectedEarned: number
 ): { earned: number; nextBalance: number } {
-  const numeric = Number(rawData);
+  let rawNumeric: unknown = rawData;
+  if (rawData && typeof rawData === 'object' && !Array.isArray(rawData)) {
+    const obj = rawData as Record<string, unknown>;
+    rawNumeric =
+      obj.nuevo_saldo ?? obj.saldo ?? obj.puntos ?? obj.recompensa ?? obj.total ?? obj.points;
+  }
+  const numeric = Number(rawNumeric);
   if (!Number.isFinite(numeric) || numeric <= 0) {
     return { earned: expectedEarned, nextBalance: prevPuntos + expectedEarned };
   }
@@ -742,8 +748,17 @@ export default function App() {
     showToast('Sesión cerrada');
   };
 
-  const handleClaimStreak = async (multiplier: 1 | 2 = 1) => {
-    if (!supabase || !profile) return;
+  const handleClaimStreak = async (multiplier: 1 | 2 = 1): Promise<boolean> => {
+    if (!supabase || !session?.user.id) {
+      setSession(null);
+      showToast('Inicia sesión para reclamar tu bono diario', 'error');
+      return false;
+    }
+    if (!profile) {
+      showToast('Cargando tu perfil, intenta de nuevo en un momento', 'error');
+      void loadUserWorkspace(session.user.id);
+      return false;
+    }
     setBusyKey('racha');
     try {
       const today = getTodayIso();
@@ -793,7 +808,7 @@ export default function App() {
 
       if (error) {
         showToast(error.message, 'error');
-        return;
+        return false;
       }
 
       const { earned, nextBalance } = resolveBalanceAndEarned(
@@ -824,36 +839,49 @@ export default function App() {
       ]);
       showToast(
         multiplier === 2
-          ? `¡Bono diario x2 sumado! +${formatPoints(earned)} monedas`
-          : `¡Bono diario reclamado! +${formatPoints(earned)} monedas`,
+          ? `¡+${formatPoints(earned)} monedas acreditadas! (Bono diario x2)`
+          : `¡+${formatPoints(earned)} monedas acreditadas! (Bono diario)`,
         'success'
       );
-      await Promise.all([
+      void Promise.all([
         recargarPerfil(profile.id),
         recargarHistorial(profile.id),
         loadRanking(),
       ]);
+      return true;
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'No se pudo acreditar el bono', 'error');
+      return false;
     } finally {
       setBusyKey(null);
     }
   };
 
-  const handleCompleteAd = async () => {
-    if (!supabase || !profile) return;
+  const handleCompleteAd = async (): Promise<boolean> => {
+    if (!supabase || !session?.user.id) {
+      setSession(null);
+      showToast('Inicia sesión para reclamar tus monedas', 'error');
+      return false;
+    }
+    if (!profile) {
+      showToast('Cargando tu perfil, intenta de nuevo en un momento', 'error');
+      void loadUserWorkspace(session.user.id);
+      return false;
+    }
     setBusyKey('anuncio');
     try {
       const descripcion = `Anuncio recompensado completado (+${formatPoints(AD_REWARD_POINTS)})`;
       let { data, error } = await supabase.rpc('reclamar_recompensa', {
         p_tipo: 'anuncio',
+        p_tarea_key: 'anuncio_recompensado',
         p_descripcion: descripcion,
+        p_multiplicador: 1,
         p_puntos: AD_REWARD_POINTS,
       });
       if (error && error.message.toLowerCase().includes('reclamar_recompensa')) {
         const retry = await supabase.rpc('reclamar_recompensa', {
           p_tipo: 'anuncio',
-          p_tarea_key: 'anuncio_recompensado',
           p_descripcion: descripcion,
-          p_multiplicador: 1,
           p_puntos: AD_REWARD_POINTS,
         });
         data = retry.data;
@@ -870,7 +898,7 @@ export default function App() {
       }
       if (error) {
         showToast(error.message, 'error');
-        return;
+        return false;
       }
 
       const { earned, nextBalance } = resolveBalanceAndEarned(
@@ -891,12 +919,16 @@ export default function App() {
         },
         ...prev,
       ]);
-      showToast(`¡Anuncio completado! +${formatPoints(earned)} monedas sumadas`, 'success');
-      await Promise.all([
+      showToast(`¡+${formatPoints(earned)} monedas acreditadas!`, 'success');
+      void Promise.all([
         recargarPerfil(profile.id),
         recargarHistorial(profile.id),
         loadRanking(),
       ]);
+      return true;
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'No se pudo acreditar el anuncio', 'error');
+      return false;
     } finally {
       setBusyKey(null);
     }
@@ -904,7 +936,16 @@ export default function App() {
 
   const handleClaimShortReward = useCallback(
     async (videoId: string, _title: string, multiplier: 1 | 2 = 1): Promise<boolean> => {
-      if (!supabase || !profile) return false;
+      if (!supabase || !session?.user.id) {
+        setSession(null);
+        showToast('Inicia sesión para reclamar tus monedas', 'error');
+        return false;
+      }
+      if (!profile) {
+        showToast('Cargando tu perfil, intenta de nuevo en un momento', 'error');
+        void loadUserWorkspace(session.user.id);
+        return false;
+      }
       try {
         const expectedPoints = multiplier === 2 ? 2000 : 1000;
         const descripcion =
@@ -914,17 +955,17 @@ export default function App() {
 
         let { data, error } = await supabase.rpc('reclamar_recompensa', {
           p_tipo: 'anuncio',
+          p_tarea_key: `short_${videoId}`,
           p_descripcion: descripcion,
+          p_multiplicador: multiplier,
           p_puntos: expectedPoints,
         });
 
-        // Fallback if live RPC signature requires p_tarea_key / p_multiplicador
+        // Fallback if live RPC uses the 3-arg signature (p_tipo, p_descripcion, p_puntos)
         if (error && error.message.toLowerCase().includes('reclamar_recompensa')) {
           const retry = await supabase.rpc('reclamar_recompensa', {
             p_tipo: 'anuncio',
-            p_tarea_key: `short_${videoId}`,
             p_descripcion: descripcion,
-            p_multiplicador: multiplier,
             p_puntos: expectedPoints,
           });
           data = retry.data;
@@ -985,13 +1026,8 @@ export default function App() {
           },
           ...prev,
         ]);
-        showToast(
-          multiplier === 2
-            ? `¡Short x2 acreditado! +${formatPoints(earned)} monedas sumadas`
-            : `¡Short completado! +${formatPoints(earned)} monedas sumadas`,
-          'success'
-        );
-        await Promise.all([
+        showToast(`¡+${formatPoints(earned)} monedas acreditadas!`, 'success');
+        void Promise.all([
           recargarPerfil(profile.id),
           recargarHistorial(profile.id),
           loadRanking(),
@@ -1001,7 +1037,7 @@ export default function App() {
         return false;
       }
     },
-    [profile, showToast, recargarPerfil, recargarHistorial, loadRanking]
+    [session?.user.id, profile, showToast, recargarPerfil, recargarHistorial, loadRanking, loadUserWorkspace]
   );
 
   const handleGoOfferwall = useCallback(() => {
@@ -1198,22 +1234,42 @@ export default function App() {
     taskKey: string,
     title: string,
     expectedPoints?: number
-  ) => {
-    if (!supabase || !profile) return;
+  ): Promise<boolean> => {
+    if (!supabase || !session?.user.id) {
+      setSession(null);
+      showToast('Inicia sesión para reclamar esta tarea', 'error');
+      return false;
+    }
+    if (!profile) {
+      showToast('Cargando tu perfil, intenta de nuevo en un momento', 'error');
+      void loadUserWorkspace(session.user.id);
+      return false;
+    }
     setBusyKey(taskKey);
     try {
       const taskDef = tasks.find((t) => t.tarea_key === taskKey);
       const fallbackPoints = expectedPoints ?? taskDef?.recompensa_puntos ?? 0;
       const descripcion = `Tarea completada: ${title}`;
 
-      const { data, error } = await supabase.rpc('reclamar_recompensa', {
+      let { data, error } = await supabase.rpc('reclamar_recompensa', {
         p_tipo: 'tarea',
         p_tarea_key: taskKey,
         p_descripcion: descripcion,
+        p_multiplicador: 1,
+        p_puntos: fallbackPoints > 0 ? fallbackPoints : null,
       });
+      if (error && error.message.toLowerCase().includes('reclamar_recompensa')) {
+        const retry = await supabase.rpc('reclamar_recompensa', {
+          p_tipo: 'tarea',
+          p_tarea_key: taskKey,
+          p_descripcion: descripcion,
+        });
+        data = retry.data;
+        error = retry.error;
+      }
       if (error) {
         showToast(error.message, 'error');
-        return;
+        return false;
       }
 
       const { earned, nextBalance } = resolveBalanceAndEarned(
@@ -1234,12 +1290,16 @@ export default function App() {
         },
         ...prev,
       ]);
-      showToast(`¡Tarea completada! +${formatPoints(earned)} monedas sumadas`, 'success');
-      await Promise.all([
+      showToast(`¡+${formatPoints(earned)} monedas acreditadas!`, 'success');
+      void Promise.all([
         recargarPerfil(profile.id),
         recargarHistorial(profile.id),
         loadRanking(),
       ]);
+      return true;
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'No se pudo acreditar la tarea', 'error');
+      return false;
     } finally {
       setBusyKey(null);
     }

@@ -119,64 +119,148 @@ export function injectAdCashAutoTag(container?: HTMLElement | null): () => void 
   };
 }
 
+export const AD_SEQUENCE_DURATION_SECONDS = 12;
+export const NATIVE_INVENTORY_TIMEOUT_MS = 3000;
+
+export interface AdSequenceStep {
+  number: 1 | 2 | 3 | 4;
+  label: string;
+  networkName: string;
+  nativeSource: 'startio' | 'unity' | null;
+  useAdCash: boolean;
+  iframeUrl: string | null;
+  durationSeconds: number;
+}
+
+export const MANDATORY_AD_SEQUENCE: readonly AdSequenceStep[] = [
+  {
+    number: 1,
+    label: 'Anuncio 1 de 4',
+    networkName: 'Start.io · AdCash',
+    nativeSource: 'startio',
+    useAdCash: true,
+    iframeUrl: null,
+    durationSeconds: AD_SEQUENCE_DURATION_SECONDS,
+  },
+  {
+    number: 2,
+    label: 'Anuncio 2 de 4',
+    networkName: 'Unity Ads · Monetag',
+    nativeSource: 'unity',
+    useAdCash: false,
+    iframeUrl: SPONSORED_DIRECT_URL, // Monetag: https://uplcm.com/4/12608658
+    durationSeconds: AD_SEQUENCE_DURATION_SECONDS,
+  },
+  {
+    number: 3,
+    label: 'Anuncio 3 de 4',
+    networkName: 'AdCash + Monetag',
+    nativeSource: null,
+    useAdCash: true,
+    iframeUrl: SPONSORED_DIRECT_URL, // Monetag: https://uplcm.com/4/12608658
+    durationSeconds: AD_SEQUENCE_DURATION_SECONDS,
+  },
+  {
+    number: 4,
+    label: 'Anuncio 4 de 4',
+    networkName: 'AdMaven',
+    nativeSource: null,
+    useAdCash: false,
+    iframeUrl: ADMAVEN_SMARTLINK_URL, // AdMaven: https://dnotknowhate.com?Of3jJ=1744769
+    durationSeconds: AD_SEQUENCE_DURATION_SECONDS,
+  },
+] as const;
+
+function getAndroidAdsBridge(): Record<string, unknown> | null {
+  const win = typeof window !== 'undefined' ? (window as unknown as Record<string, unknown>) : null;
+  return win && typeof win.AndroidAds === 'object' && win.AndroidAds !== null
+    ? (win.AndroidAds as Record<string, unknown>)
+    : null;
+}
+
+/**
+ * Attempts a single native rewarded ad step (Start.io or Unity Ads) with a strict
+ * inventory timeout (default 3s). Calls onFallback immediately if not in APK,
+ * if no inventory arrives in time, or if the ad fails/closes early.
+ */
+export function tryNativeAdStep(options: {
+  source: 'startio' | 'unity';
+  timeoutMs?: number;
+  onStarted?: () => void;
+  onCompleted: () => void;
+  onFallback: () => void;
+}): () => void {
+  cleanupAdCash();
+  const androidAds = getAndroidAdsBridge();
+  const timeoutMs = options.timeoutMs ?? NATIVE_INVENTORY_TIMEOUT_MS;
+
+  const invokeFn =
+    options.source === 'startio'
+      ? (androidAds?.showStartIoRewarded ?? androidAds?.showRewardedAd)
+      : androidAds?.showUnityRewarded;
+
+  if (!androidAds || typeof invokeFn !== 'function') {
+    options.onFallback();
+    return () => {};
+  }
+
+  let handled = false;
+  let started = false;
+
+  const cleanup = () => {
+    window.removeEventListener('unityAdStarted', handleStarted);
+    window.removeEventListener('unityAdRewarded', handleRewarded);
+    window.removeEventListener('unityAdFallback', handleFallback);
+    window.clearTimeout(timer);
+  };
+
+  const handleStarted = () => {
+    if (handled || started) return;
+    started = true;
+    window.clearTimeout(timer);
+    options.onStarted?.();
+  };
+
+  const handleRewarded = () => {
+    if (handled) return;
+    handled = true;
+    cleanup();
+    options.onCompleted();
+  };
+
+  const handleFallback = () => {
+    if (handled) return;
+    handled = true;
+    cleanup();
+    options.onFallback();
+  };
+
+  const timer = window.setTimeout(() => {
+    if (!handled && !started) {
+      handleFallback();
+    }
+  }, timeoutMs);
+
+  window.addEventListener('unityAdStarted', handleStarted);
+  window.addEventListener('unityAdRewarded', handleRewarded);
+  window.addEventListener('unityAdFallback', handleFallback);
+
+  try {
+    (invokeFn as () => void).call(androidAds);
+  } catch {
+    handleFallback();
+  }
+
+  return () => {
+    handled = true;
+    cleanup();
+  };
+}
+
 export function showNativeOrFallbackAd(options: {
   onRewarded: () => void;
   fallbackOpenModal: (smartlinkUrl: string) => void;
 }) {
   cleanupAdCash();
-  const win = typeof window !== 'undefined' ? (window as unknown as Record<string, unknown>) : null;
-  const androidAds =
-    win && typeof win.AndroidAds === 'object' && win.AndroidAds !== null
-      ? (win.AndroidAds as Record<string, unknown>)
-      : null;
-
-  if (androidAds && typeof androidAds.showRewardedAd === 'function') {
-    let handled = false;
-
-    const cleanup = () => {
-      window.removeEventListener('unityAdStarted', onStarted);
-      window.removeEventListener('unityAdRewarded', onReward);
-      window.removeEventListener('unityAdFallback', onFallback);
-      window.clearTimeout(safetyTimer);
-    };
-
-    const onStarted = () => {
-      window.clearTimeout(safetyTimer);
-    };
-
-    const onReward = () => {
-      if (handled) return;
-      handled = true;
-      cleanup();
-      options.onRewarded();
-    };
-
-    const onFallback = () => {
-      if (handled) return;
-      handled = true;
-      cleanup();
-      options.fallbackOpenModal(getNextSmartlinkUrl());
-    };
-
-    // Safety timeout for Start.io -> Unity Ads native waterfall before opening web fallback
-    const safetyTimer = window.setTimeout(() => {
-      if (!handled) {
-        onFallback();
-      }
-    }, 12000);
-
-    window.addEventListener('unityAdStarted', onStarted, { once: true });
-    window.addEventListener('unityAdRewarded', onReward, { once: true });
-    window.addEventListener('unityAdFallback', onFallback, { once: true });
-
-    try {
-      (androidAds.showRewardedAd as () => void)();
-      return;
-    } catch {
-      cleanup();
-      handled = true;
-    }
-  }
-
   options.fallbackOpenModal(getNextSmartlinkUrl());
 }

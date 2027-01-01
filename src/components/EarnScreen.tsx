@@ -28,7 +28,6 @@ import {
 import { ProfileVerifyModal, SurveyModal } from './TaskSurveyModal';
 import { openExternalUrl } from '../lib/external';
 import { safeHttpUrl } from '../lib/supabase';
-import { showNativeOrFallbackAd } from '../lib/ads';
 import {
   ACTIVE_TIME_CHESTS,
   ADMAVEN_SMARTLINK_URL,
@@ -69,10 +68,14 @@ interface EarnScreenProps {
   ranking: RankingEntry[];
   rankingLoading: boolean;
   busyKey: string | null;
-  onClaimStreak: (multiplier?: 1 | 2) => Promise<void>;
+  onClaimStreak: (multiplier?: 1 | 2) => Promise<boolean | void>;
   onClaimTimeChest: (chest: ActiveTimeChest) => Promise<void>;
-  onCompleteAd: () => Promise<void>;
-  onCompleteTask: (taskKey: string, title: string, expectedPoints?: number) => Promise<void>;
+  onCompleteAd: () => Promise<boolean | void>;
+  onCompleteTask: (
+    taskKey: string,
+    title: string,
+    expectedPoints?: number
+  ) => Promise<boolean | void>;
   onRedeemReferral: (code: string) => Promise<boolean>;
   onGoShorts: () => void;
   onGoWithdraw: () => void;
@@ -252,58 +255,53 @@ export function EarnScreen({
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
-  const handleClaimInAppAd = useCallback(async () => {
-    if (!inAppAd || adCrediting) return;
+  const handleClaimInAppAd = useCallback(async (): Promise<boolean> => {
+    if (!inAppAd) return false;
     setAdCrediting(true);
     try {
+      let result: boolean | void = false;
       if (inAppAd.kind === 'streak_x2') {
-        await onClaimStreak(2);
+        result = await onClaimStreak(2);
       } else if (inAppAd.kind === 'task' && inAppAd.taskKey && inAppAd.taskTitle) {
         const taskDef = tasks.find((t) => t.tarea_key === inAppAd.taskKey);
-        await onCompleteTask(inAppAd.taskKey, inAppAd.taskTitle, taskDef?.recompensa_puntos);
+        result = await onCompleteTask(
+          inAppAd.taskKey,
+          inAppAd.taskTitle,
+          taskDef?.recompensa_puntos
+        );
       } else {
-        await onCompleteAd();
+        result = await onCompleteAd();
       }
+      if (result === false) {
+        return false;
+      }
+      setInAppAd(null);
+      return true;
     } finally {
       setAdCrediting(false);
-      setInAppAd(null);
     }
-  }, [inAppAd, adCrediting, onClaimStreak, onCompleteAd, onCompleteTask, tasks]);
+  }, [inAppAd, onClaimStreak, onCompleteAd, onCompleteTask, tasks]);
 
   const handleStartAd = () => {
     if (profile.bloqueado) {
       onToast('Tu cuenta está bloqueada');
       return;
     }
-    showNativeOrFallbackAd({
-      onRewarded: () => {
-        void onCompleteAd();
-      },
-      fallbackOpenModal: (smartlinkUrl) => {
-        setInAppAd({
-          url: smartlinkUrl,
-          title: 'Video recompensado',
-          rewardText: `+${formatPoints(AD_REWARD_POINTS)} monedas`,
-          kind: 'anuncio',
-        });
-      },
+    setInAppAd({
+      url: '',
+      title: 'Video recompensado',
+      rewardText: `+${formatPoints(AD_REWARD_POINTS)} monedas`,
+      kind: 'anuncio',
     });
   };
 
   const handleStartStreakX2 = () => {
     if (profile.bloqueado || streakClaimedToday) return;
-    showNativeOrFallbackAd({
-      onRewarded: () => {
-        void onClaimStreak(2);
-      },
-      fallbackOpenModal: (smartlinkUrl) => {
-        setInAppAd({
-          url: smartlinkUrl,
-          title: 'Duplicar Bono Diario x2',
-          rewardText: `+${formatPoints(STREAK_REWARDS[activeDayIndex] * 2)} pts`,
-          kind: 'streak_x2',
-        });
-      },
+    setInAppAd({
+      url: '',
+      title: 'Duplicar Bono Diario x2',
+      rewardText: `+${formatPoints(STREAK_REWARDS[activeDayIndex] * 2)} monedas`,
+      kind: 'streak_x2',
     });
   };
 
@@ -312,27 +310,18 @@ export function EarnScreen({
       onToast('Tu cuenta está bloqueada');
       return;
     }
-    showNativeOrFallbackAd({
-      onRewarded: () => {
-        void onCompleteTask(task.tarea_key, task.titulo, task.recompensa_puntos);
-      },
-      fallbackOpenModal: (smartlinkUrl) => {
-        setInAppAd({
-          url: smartlinkUrl,
-          title: task.titulo,
-          rewardText: `+${formatPoints(task.recompensa_puntos)} pts`,
-          kind: 'task',
-          taskKey: task.tarea_key,
-          taskTitle: task.titulo,
-        });
-      },
+    setInAppAd({
+      url: '',
+      title: task.titulo,
+      rewardText: `+${formatPoints(task.recompensa_puntos)} monedas`,
+      kind: 'task',
+      taskKey: task.tarea_key,
+      taskTitle: task.titulo,
     });
   };
 
   const handleCancelInAppAd = () => {
-    if (adCrediting) return;
     setInAppAd(null);
-    onToast('Cerraste el anuncio antes de terminar');
   };
 
   const handleCopyText = async (value: string, type: 'code' | 'link') => {

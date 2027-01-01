@@ -13,7 +13,6 @@ import {
 } from 'lucide-react';
 import { InAppAdModal } from './InAppAdModal';
 import { PiggyBankSvg } from './RewardArtwork';
-import { showNativeOrFallbackAd } from '../lib/ads';
 import {
   NEW_USER_BONUS_WINDOW_MS,
   PIGGY_BANK_PHASES,
@@ -99,27 +98,22 @@ export function NewUserBonusModal({
     }
   }, [diffSec, allPhasesDone, onResetCycle]);
 
-  const completeAdStep = useCallback(async () => {
-    if (adVerifying) return;
+  const completeAdStep = useCallback(async (): Promise<boolean> => {
     setAdVerifying(true);
     try {
       await onVerifyBonusAd();
+      setAdModalOpen(false);
+      return true;
+    } catch {
+      return false;
     } finally {
       setAdVerifying(false);
-      setAdModalOpen(false);
     }
-  }, [adVerifying, onVerifyBonusAd]);
+  }, [onVerifyBonusAd]);
 
   const startSponsoredAd = () => {
-    showNativeOrFallbackAd({
-      onRewarded: () => {
-        void onVerifyBonusAd();
-      },
-      fallbackOpenModal: (smartlinkUrl) => {
-        setAdModalUrl(smartlinkUrl);
-        setAdModalOpen(true);
-      },
-    });
+    setAdModalUrl(SPONSORED_DIRECT_URL);
+    setAdModalOpen(true);
   };
 
   const req1Done = shortsCountToday >= activePhase.shortsTarget;
