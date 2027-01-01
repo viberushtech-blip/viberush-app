@@ -175,57 +175,15 @@ export function injectAdCashAutoTag(): () => void {
   };
 }
 
-export const AD_SEQUENCE_DURATION_SECONDS = 12;
-export const NATIVE_INVENTORY_TIMEOUT_MS = 3000;
+export const AD_VERIFY_SECONDS = 10;
+export const AD_1_MONETAG_URL = SPONSORED_DIRECT_URL; // https://uplcm.com/4/12608658
+export const AD_2_ADMAVEN_URL = ADMAVEN_SMARTLINK_URL; // https://dnotknowhate.com?Of3jJ=1744769
+export const NATIVE_INVENTORY_TIMEOUT_MS = 6000;
 
-export interface AdSequenceStep {
-  number: 1 | 2 | 3 | 4;
-  label: string;
-  networkName: string;
-  nativeSource: 'startio' | 'unity' | null;
-  useAdCash: boolean;
-  iframeUrl: string | null;
-  durationSeconds: number;
+export function hasNativeRewardedBridge(): boolean {
+  const androidAds = getAndroidAdsBridge();
+  return Boolean(androidAds && typeof androidAds.showRewardedAd === 'function');
 }
-
-export const MANDATORY_AD_SEQUENCE: readonly AdSequenceStep[] = [
-  {
-    number: 1,
-    label: 'Anuncio 1 de 4',
-    networkName: 'Start.io · AdCash',
-    nativeSource: 'startio',
-    useAdCash: true,
-    iframeUrl: null,
-    durationSeconds: AD_SEQUENCE_DURATION_SECONDS,
-  },
-  {
-    number: 2,
-    label: 'Anuncio 2 de 4',
-    networkName: 'Unity Ads · Monetag',
-    nativeSource: 'unity',
-    useAdCash: false,
-    iframeUrl: SPONSORED_DIRECT_URL, // Monetag: https://uplcm.com/4/12608658
-    durationSeconds: AD_SEQUENCE_DURATION_SECONDS,
-  },
-  {
-    number: 3,
-    label: 'Anuncio 3 de 4',
-    networkName: 'AdCash + Monetag',
-    nativeSource: null,
-    useAdCash: true,
-    iframeUrl: SPONSORED_DIRECT_URL, // Monetag: https://uplcm.com/4/12608658
-    durationSeconds: AD_SEQUENCE_DURATION_SECONDS,
-  },
-  {
-    number: 4,
-    label: 'Anuncio 4 de 4',
-    networkName: 'AdMaven',
-    nativeSource: null,
-    useAdCash: false,
-    iframeUrl: ADMAVEN_SMARTLINK_URL, // AdMaven: https://dnotknowhate.com?Of3jJ=1744769
-    durationSeconds: AD_SEQUENCE_DURATION_SECONDS,
-  },
-] as const;
 
 function getAndroidAdsBridge(): Record<string, unknown> | null {
   const win = typeof window !== 'undefined' ? (window as unknown as Record<string, unknown>) : null;
@@ -235,12 +193,10 @@ function getAndroidAdsBridge(): Record<string, unknown> | null {
 }
 
 /**
- * Attempts a single native rewarded ad step (Start.io or Unity Ads) with a strict
- * inventory timeout (default 3s). Calls onFallback immediately if not in APK,
- * if no inventory arrives in time, or if the ad fails/closes early.
+ * Runs the native fullscreen rewarded video waterfall (Start.io 200791534 -> Unity Ads 800574141).
+ * Calls onCompleted when a real video finishes, or onFallback if unavailable/no fill/closed early.
  */
-export function tryNativeAdStep(options: {
-  source: 'startio' | 'unity';
+export function runNativeRewardedStep1(options: {
   timeoutMs?: number;
   onStarted?: () => void;
   onCompleted: () => void;
@@ -250,12 +206,7 @@ export function tryNativeAdStep(options: {
   const androidAds = getAndroidAdsBridge();
   const timeoutMs = options.timeoutMs ?? NATIVE_INVENTORY_TIMEOUT_MS;
 
-  const invokeFn =
-    options.source === 'startio'
-      ? (androidAds?.showStartIoRewarded ?? androidAds?.showRewardedAd)
-      : androidAds?.showUnityRewarded;
-
-  if (!androidAds || typeof invokeFn !== 'function') {
+  if (!androidAds || typeof androidAds.showRewardedAd !== 'function') {
     options.onFallback();
     return () => {};
   }
@@ -302,7 +253,7 @@ export function tryNativeAdStep(options: {
   window.addEventListener('unityAdFallback', handleFallback);
 
   try {
-    (invokeFn as () => void).call(androidAds);
+    (androidAds.showRewardedAd as () => void).call(androidAds);
   } catch {
     handleFallback();
   }

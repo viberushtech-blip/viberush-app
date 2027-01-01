@@ -1391,7 +1391,7 @@ export function ShortsFeed({
               </button>
 
               <p className="pt-1 text-center text-[10px] leading-snug text-slate-400">
-                Los botones x2 y x4 inician la secuencia obligatoria de 4 anuncios (1/4 → 4/4).
+                Los botones x2 y x4 abren 2 anuncios reales (1/2 → 2/2) antes de reclamar.
               </p>
             </div>
           </div>
