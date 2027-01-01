@@ -147,6 +147,9 @@ import com.unity3d.ads.UnityAdsShowOptions;
                                         @Override
                                         public void onUnityAdsShowFailure(String placementId, UnityAds.UnityAdsShowError error, String message) {
                                             android.util.Log.e("UnityAds", "Show Failed: " + message);
+                                            if (bridge != null && bridge.getWebView() != null) {
+                                                bridge.getWebView().evaluateJavascript("window.dispatchEvent(new CustomEvent('unityAdFallback'))", null);
+                                            }
                                         }
 
                                         @Override
@@ -161,6 +164,10 @@ import com.unity3d.ads.UnityAdsShowOptions;
                                                 if (bridge != null && bridge.getWebView() != null) {
                                                     bridge.getWebView().evaluateJavascript("window.dispatchEvent(new CustomEvent('unityAdRewarded'))", null);
                                                 }
+                                            } else {
+                                                if (bridge != null && bridge.getWebView() != null) {
+                                                    bridge.getWebView().evaluateJavascript("window.dispatchEvent(new CustomEvent('unityAdFallback'))", null);
+                                                }
                                             }
                                         }
                                     });
@@ -170,7 +177,7 @@ import com.unity3d.ads.UnityAdsShowOptions;
                                 public void onUnityAdsFailedToLoad(String placementId, UnityAds.UnityAdsLoadError error, String message) {
                                     android.util.Log.e("UnityAds", "Load Failed: " + message);
                                     if (bridge != null && bridge.getWebView() != null) {
-                                        bridge.getWebView().evaluateJavascript("window.dispatchEvent(new CustomEvent('unityAdRewarded'))", null);
+                                        bridge.getWebView().evaluateJavascript("window.dispatchEvent(new CustomEvent('unityAdFallback'))", null);
                                     }
                                 }
                             });

@@ -88,6 +88,37 @@ function FloatingRedEnvelopeSvg({ completed = false }: { completed?: boolean }) 
   );
 }
 
+function isYouTubeEndedEvent(raw: unknown): boolean {
+  if (raw === 0 || raw === '0') return true;
+  if (!raw) return false;
+  if (typeof raw === 'object' && raw !== null) {
+    const obj = raw as Record<string, unknown>;
+    if (obj.data === 0 || obj.data === '0') return true;
+    if (obj.info === 0 || obj.info === '0') return true;
+    if (obj.event === 'onStateChange' && (obj.info === 0 || obj.info === '0' || obj.data === 0 || obj.data === '0')) {
+      return true;
+    }
+    if (
+      obj.event === 'infoDelivery' &&
+      typeof obj.info === 'object' &&
+      obj.info !== null &&
+      ((obj.info as Record<string, unknown>).playerState === 0 ||
+        (obj.info as Record<string, unknown>).playerState === '0')
+    ) {
+      return true;
+    }
+  }
+  if (typeof raw === 'string') {
+    try {
+      const parsed = JSON.parse(raw);
+      return isYouTubeEndedEvent(parsed);
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
 function loadLikedIds(): string[] {
   try {
     const raw = localStorage.getItem(LIKES_STORAGE_KEY);
@@ -171,6 +202,8 @@ export function ShortsFeed({
   const [claiming, setClaiming] = useState(false);
   const [bonusVideo, setBonusVideo] = useState<{ videoId: string; title: string } | null>(null);
   const [x2AdModalOpen, setX2AdModalOpen] = useState(false);
+  const [endedVideoId, setEndedVideoId] = useState<string | null>(null);
+  const [iframeReloadCount, setIframeReloadCount] = useState<Record<string, number>>({});
   const [coinBurst, setCoinBurst] = useState<{ id: number; points: number } | null>(null);
   const [pageVisible, setPageVisible] = useState<boolean>(() =>
     typeof document === 'undefined' ? true : !document.hidden
@@ -405,25 +438,37 @@ export function ShortsFeed({
     return () => window.removeEventListener('vr:android-back', handleBack);
   }, [activityOpen, bonusVideo, x2AdModalOpen, claiming]);
 
-  const handleClaimBaseReward = async () => {
-    if (!bonusVideo || claiming) return;
+  const handleClaimBaseReward = async (overrideVid?: string, overrideTitle?: string) => {
+    const targetVid = overrideVid || bonusVideo?.videoId;
+    const targetTitle = overrideTitle || bonusVideo?.title || 'YouTube Short';
+    if (!targetVid || claiming) return;
+    const wasEnded = endedVideoId === targetVid;
     setClaiming(true);
-    const ok = await onClaimShortReward(bonusVideo.videoId, bonusVideo.title, 1);
+    const ok = await onClaimShortReward(targetVid, targetTitle, 1);
     if (ok) {
       setRewardedIds((prev) =>
-        prev.includes(bonusVideo.videoId) ? prev : [...prev, bonusVideo.videoId]
+        prev.includes(targetVid) ? prev : [...prev, targetVid]
       );
       triggerCoinBurst(SHORT_REWARD_POINTS);
+      setEndedVideoId(null);
+      setBonusVideo(null);
+      if (wasEnded && activeIndex < videos.length - 1) {
+        window.setTimeout(() => scrollToIndex(activeIndex + 1), 350);
+      }
     }
     setClaiming(false);
-    setBonusVideo(null);
   };
 
-  const handleStartX2Bonus = () => {
-    if (!bonusVideo || claiming) return;
+  const handleStartX2Bonus = (overrideVid?: string, overrideTitle?: string) => {
+    const targetVid = overrideVid || bonusVideo?.videoId;
+    const targetTitle = overrideTitle || bonusVideo?.title || 'YouTube Short';
+    if (!targetVid || claiming) return;
+    if (overrideVid && overrideTitle) {
+      setBonusVideo({ videoId: overrideVid, title: overrideTitle });
+    }
     showNativeOrFallbackAd({
       onRewarded: () => {
-        void handleClaimX2FromNative();
+        void handleClaimX2FromNative(targetVid, targetTitle);
       },
       fallbackOpenModal: () => {
         setX2AdModalOpen(true);
@@ -431,34 +476,47 @@ export function ShortsFeed({
     });
   };
 
-  const handleClaimX2FromNative = async () => {
-    if (!bonusVideo || claiming) return;
+  const handleClaimX2FromNative = async (overrideVid?: string, overrideTitle?: string) => {
+    const targetVid = overrideVid || bonusVideo?.videoId;
+    const targetTitle = overrideTitle || bonusVideo?.title || 'YouTube Short';
+    if (!targetVid || claiming) return;
+    const wasEnded = endedVideoId === targetVid;
     setClaiming(true);
-    const ok = await onClaimShortReward(bonusVideo.videoId, bonusVideo.title, 2);
+    const ok = await onClaimShortReward(targetVid, targetTitle, 2);
     if (ok) {
       setRewardedIds((prev) =>
-        prev.includes(bonusVideo.videoId) ? prev : [...prev, bonusVideo.videoId]
+        prev.includes(targetVid) ? prev : [...prev, targetVid]
       );
       triggerCoinBurst(SHORT_REWARD_POINTS * 2);
       onToast('¡Recompensa x2 acreditada con Unity Ads!');
+      setEndedVideoId(null);
+      setBonusVideo(null);
+      if (wasEnded && activeIndex < videos.length - 1) {
+        window.setTimeout(() => scrollToIndex(activeIndex + 1), 350);
+      }
     }
     setClaiming(false);
-    setBonusVideo(null);
   };
 
   const handleClaimX2FromModal = async () => {
     if (!bonusVideo || claiming) return;
+    const targetVid = bonusVideo.videoId;
+    const wasEnded = endedVideoId === targetVid;
     setClaiming(true);
-    const ok = await onClaimShortReward(bonusVideo.videoId, bonusVideo.title, 2);
+    const ok = await onClaimShortReward(targetVid, bonusVideo.title, 2);
     if (ok) {
       setRewardedIds((prev) =>
-        prev.includes(bonusVideo.videoId) ? prev : [...prev, bonusVideo.videoId]
+        prev.includes(targetVid) ? prev : [...prev, targetVid]
       );
       triggerCoinBurst(SHORT_REWARD_POINTS * 2);
+      setEndedVideoId(null);
+      setBonusVideo(null);
+      if (wasEnded && activeIndex < videos.length - 1) {
+        window.setTimeout(() => scrollToIndex(activeIndex + 1), 350);
+      }
     }
     setClaiming(false);
     setX2AdModalOpen(false);
-    setBonusVideo(null);
   };
 
   const handleCancelX2Modal = () => {
@@ -470,6 +528,7 @@ export function ShortsFeed({
   const handleOpenX4Chest = () => {
     setX2AdModalOpen(false);
     setBonusVideo(null);
+    setEndedVideoId(null);
     onGoOfferwall();
   };
 
@@ -477,6 +536,7 @@ export function ShortsFeed({
     if (claiming) return;
     setX2AdModalOpen(false);
     setBonusVideo(null);
+    setEndedVideoId(null);
   };
 
   const scrollToIndex = useCallback(
@@ -489,6 +549,49 @@ export function ShortsFeed({
     },
     [videos.length]
   );
+
+  const handleRestartVideo = useCallback((videoId: string) => {
+    setEndedVideoId((curr) => (curr === videoId ? null : curr));
+    setIframeReloadCount((prev) => ({
+      ...prev,
+      [videoId]: (prev[videoId] ?? 0) + 1,
+    }));
+  }, []);
+
+  const handleVideoEnded = useCallback(() => {
+    if (!activeVideo) return;
+    const vid = activeVideo.videoId;
+    const isRewarded = rewardedIds.includes(vid);
+
+    if (isRewarded) {
+      // If already claimed, advance to next video or cleanly restart
+      if (activeIndex < videos.length - 1) {
+        scrollToIndex(activeIndex + 1);
+      } else {
+        handleRestartVideo(vid);
+      }
+    } else {
+      // User has not claimed yet: show immediately the clean cover with the big reward card
+      setEndedVideoId(vid);
+      setBonusVideo({ videoId: vid, title: activeVideo.title });
+    }
+  }, [activeVideo, rewardedIds, activeIndex, videos.length, scrollToIndex, handleRestartVideo]);
+
+  // Window message listener for YouTube ended events (event.data === 0)
+  useEffect(() => {
+    const onWindowMessage = (e: MessageEvent) => {
+      if (isYouTubeEndedEvent(e.data)) {
+        handleVideoEnded();
+      }
+    };
+    window.addEventListener('message', onWindowMessage);
+    return () => window.removeEventListener('message', onWindowMessage);
+  }, [handleVideoEnded]);
+
+  // Clear ended state when activeIndex changes
+  useEffect(() => {
+    setEndedVideoId(null);
+  }, [activeIndex]);
 
   // Keyboard navigation on desktop (Up/Down arrows)
   useEffect(() => {
@@ -750,14 +853,28 @@ export function ShortsFeed({
                     <div className="relative h-full w-full overflow-hidden bg-black">
                       {isActive && embedUrl ? (
                         <iframe
-                          key={video.videoId}
+                          key={`${video.videoId}_${iframeReloadCount[video.videoId] ?? 0}`}
                           src={embedUrl}
                           title={video.title}
-                          className="absolute h-[142%] -top-[21%] w-full border-0 pointer-events-auto origin-center"
+                          className={`absolute h-[142%] -top-[21%] w-full border-0 pointer-events-auto origin-center transition-opacity duration-300 ${
+                            endedVideoId === video.videoId && !rewardedIds.includes(video.videoId)
+                              ? 'opacity-0 pointer-events-none'
+                              : 'opacity-100'
+                          }`}
                           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                           allowFullScreen
                           referrerPolicy="strict-origin-when-cross-origin"
                           sandbox="allow-scripts allow-same-origin allow-presentation"
+                          onLoad={(e) => {
+                            try {
+                              e.currentTarget.contentWindow?.postMessage(
+                                JSON.stringify({ event: 'listening' }),
+                                '*'
+                              );
+                            } catch {
+                              // ignore
+                            }
+                          }}
                         />
                       ) : (
                         <button
@@ -781,28 +898,94 @@ export function ShortsFeed({
                         </button>
                       )}
 
-                      {/* Deep bottom black gradient scrim covering YouTube's native lower chrome cleanly */}
-                      <div
-                        aria-hidden="true"
-                        className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-40 bg-gradient-to-t from-black via-black/90 to-transparent"
-                      />
+                      {/* Clean Video Ended Cover (CERO PANTALLA NEGRA) */}
+                      {isActive && endedVideoId === video.videoId && !rewardedIds.includes(video.videoId) && (
+                        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center overflow-hidden bg-black/95 p-4">
+                          {/* Blurred thumbnail background */}
+                          <img
+                            src={getYouTubeThumbnail(video.videoId)}
+                            alt={video.title}
+                            className="absolute inset-0 h-full w-full scale-110 object-cover opacity-35 blur-xl"
+                          />
+                          <div className="absolute inset-0 bg-gradient-to-t from-black via-black/75 to-black/50" />
 
-                      {/* Floating bottom title & channel directly over the scrim */}
-                      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 px-4 pb-5 pr-20">
-                        <div className="flex items-center gap-2">
-                          <p className="line-clamp-2 text-sm font-extrabold leading-snug text-white drop-shadow">
-                            {video.title}
-                          </p>
-                          {video.featured && (
-                            <span className="shrink-0 rounded-full bg-rose-600/90 px-2 py-0.5 text-[9px] font-extrabold uppercase text-white">
-                              Destacado
-                            </span>
-                          )}
+                          {/* Big Reward Card */}
+                          <div className="relative z-10 w-full max-w-sm rounded-3xl border border-amber-500/40 bg-[#131720]/95 p-6 text-center text-white shadow-2xl backdrop-blur-md">
+                            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-br from-amber-400 to-rose-500 p-0.5 shadow-lg shadow-amber-500/30">
+                              <div className="flex h-full w-full items-center justify-center rounded-full bg-[#131720]">
+                                <Gift className="h-8 w-8 animate-bounce text-amber-400" />
+                              </div>
+                            </div>
+
+                            <h3 className="mt-4 text-lg font-black tracking-tight text-white">
+                              ¡Video Completado!
+                            </h3>
+                            <p className="mt-1 line-clamp-2 text-xs text-slate-300">
+                              {video.title}
+                            </p>
+
+                            <div className="mt-6 flex flex-col gap-3">
+                              <button
+                                type="button"
+                                onClick={() => handleStartX2Bonus(video.videoId, video.title)}
+                                disabled={claiming}
+                                className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-amber-400 via-orange-500 to-rose-500 font-extrabold text-slate-950 shadow-lg shadow-orange-500/25 transition-transform hover:scale-[1.02] active:scale-[0.98] disabled:opacity-50"
+                              >
+                                <Sparkles className="h-5 w-5" />
+                                <span>{`¡Multiplicar x2 (+${formatPoints(SHORT_REWARD_POINTS * 2)} monedas)!`}</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => void handleClaimBaseReward(video.videoId, video.title)}
+                                disabled={claiming}
+                                className="flex h-11 w-full items-center justify-center gap-2 rounded-2xl border border-white/20 bg-white/10 font-bold text-white transition-colors hover:bg-white/20 disabled:opacity-50"
+                              >
+                                {claiming ? (
+                                  <Loader2 className="h-4 w-4 animate-spin text-amber-300" />
+                                ) : (
+                                  <span>{`Reclamar +${formatPoints(SHORT_REWARD_POINTS)} monedas`}</span>
+                                )}
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => handleRestartVideo(video.videoId)}
+                                className="mt-1 text-xs font-semibold text-slate-400 hover:text-white"
+                              >
+                                Ver de nuevo este video
+                              </button>
+                            </div>
+                          </div>
                         </div>
-                        <p className="mt-1 truncate text-xs font-medium text-white/85 drop-shadow">
-                          @{video.channelTitle} · #{activeCategoryDef.label}
-                        </p>
-                      </div>
+                      )}
+
+                      {/* Deep bottom black gradient scrim covering YouTube's native lower chrome cleanly */}
+                      {(!isActive || endedVideoId !== video.videoId || rewardedIds.includes(video.videoId)) && (
+                        <>
+                          <div
+                            aria-hidden="true"
+                            className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-40 bg-gradient-to-t from-black via-black/90 to-transparent"
+                          />
+
+                          {/* Floating bottom title & channel directly over the scrim */}
+                          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 px-4 pb-5 pr-20">
+                            <div className="flex items-center gap-2">
+                              <p className="line-clamp-2 text-sm font-extrabold leading-snug text-white drop-shadow">
+                                {video.title}
+                              </p>
+                              {video.featured && (
+                                <span className="shrink-0 rounded-full bg-rose-600/90 px-2 py-0.5 text-[9px] font-extrabold uppercase text-white">
+                                  Destacado
+                                </span>
+                              )}
+                            </div>
+                            <p className="mt-1 truncate text-xs font-medium text-white/85 drop-shadow">
+                              @{video.channelTitle} · #{activeCategoryDef.label}
+                            </p>
+                          </div>
+                        </>
+                      )}
                     </div>
                   </div>
                 );
@@ -1110,7 +1293,7 @@ export function ShortsFeed({
         </div>
       )}
       {/* Floating Bonus Multiplier Card (shown when Short ring completes) */}
-      {bonusVideo && !x2AdModalOpen && (
+      {bonusVideo && !x2AdModalOpen && endedVideoId !== bonusVideo.videoId && (
         <div
           className="fixed inset-0 z-50 flex max-w-full items-end justify-center overflow-x-hidden bg-black/75 px-4 pt-[max(1rem,env(safe-area-inset-top,0px))] pb-[max(1rem,env(safe-area-inset-bottom,0px))] backdrop-blur-sm sm:items-center"
           role="dialog"

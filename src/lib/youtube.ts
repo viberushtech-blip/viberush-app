@@ -66,17 +66,21 @@ export function extractYouTubeVideoId(input: string): string | null {
 export function buildYouTubeEmbedUrl(videoId: string): string {
   const safeId = isValidYouTubeId(videoId) ? videoId : '';
   if (!safeId) return '';
+  const origin = typeof window !== 'undefined' ? window.location.origin : '';
   const params = new URLSearchParams({
     autoplay: '1',
-    loop: '1',
-    playlist: safeId,
     controls: '0',
     modestbranding: '1',
     rel: '0',
     showinfo: '0',
     iv_load_policy: '3',
     playsinline: '1',
+    enablejsapi: '1',
   });
+  if (origin && (origin.startsWith('http://') || origin.startsWith('https://'))) {
+    params.set('origin', origin);
+    params.set('widget_referrer', origin);
+  }
   return `https://www.youtube.com/embed/${safeId}?${params.toString()}`;
 }
 

@@ -9,20 +9,45 @@ export function showNativeOrFallbackAd(options: {
 
   if (androidAds && typeof androidAds.showRewardedAd === 'function') {
     let handled = false;
-    const handler = () => {
+
+    const cleanup = () => {
+      window.removeEventListener('unityAdRewarded', onReward);
+      window.removeEventListener('unityAdFallback', onFallback);
+      window.clearTimeout(safetyTimer);
+    };
+
+    const onReward = () => {
       if (handled) return;
       handled = true;
-      window.removeEventListener('unityAdRewarded', handler);
+      cleanup();
       options.onRewarded();
     };
-    window.addEventListener('unityAdRewarded', handler, { once: true });
+
+    const onFallback = () => {
+      if (handled) return;
+      handled = true;
+      cleanup();
+      options.fallbackOpenModal();
+    };
+
+    // Safety timeout in case native ads neither loads nor responds within 5 seconds
+    const safetyTimer = window.setTimeout(() => {
+      if (!handled) {
+        onFallback();
+      }
+    }, 5000);
+
+    window.addEventListener('unityAdRewarded', onReward, { once: true });
+    window.addEventListener('unityAdFallback', onFallback, { once: true });
+
     try {
       (androidAds.showRewardedAd as () => void)();
       return;
     } catch {
-      window.removeEventListener('unityAdRewarded', handler);
+      cleanup();
       handled = true;
     }
   }
+
   options.fallbackOpenModal();
 }
