@@ -35,19 +35,11 @@
   scrollbar-width: none;
 }
 
-/* Clean screen shield: hide floating AdCash containers & interstitials on Videos tab or over modals */
-body.vr-videos-active div[id*="aclib"],
-body.vr-videos-active iframe[src*="acscdn"],
-body.vr-videos-active .ac-slider,
-body.vr-modal-open div[id*="aclib"],
-body.vr-modal-open iframe[src*="acscdn"],
-body.vr-modal-open .ac-slider,
-body.vr-ad-modal-open div[id*="aclib"],
-body.vr-ad-modal-open iframe[src*="acscdn"],
-body.vr-ad-modal-open .ac-slider,
-body:has([role="dialog"]) div[id*="aclib"],
-body:has([role="dialog"]) iframe[src*="acscdn"],
-body:has([role="dialog"]) .ac-slider {
+/* Clean screen shield: keep AdCash hidden everywhere except inside the active rewarded ad modal */
+body:not(.vr-ad-modal-open) div[id*="aclib"],
+body:not(.vr-ad-modal-open) iframe[src*="acscdn"],
+body:not(.vr-ad-modal-open) .ac-slider,
+body:not(.vr-ad-modal-open) [data-adcash] {
   display: none !important;
   visibility: hidden !important;
   opacity: 0 !important;

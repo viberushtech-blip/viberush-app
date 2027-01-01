@@ -28,7 +28,7 @@ import {
 import { ProfileVerifyModal, SurveyModal } from './TaskSurveyModal';
 import { openExternalUrl } from '../lib/external';
 import { safeHttpUrl } from '../lib/supabase';
-import { getNextSmartlinkUrl, showNativeOrFallbackAd } from '../lib/ads';
+import { showNativeOrFallbackAd } from '../lib/ads';
 import {
   ACTIVE_TIME_CHESTS,
   ADMAVEN_SMARTLINK_URL,
@@ -275,11 +275,18 @@ export function EarnScreen({
       onToast('Tu cuenta está bloqueada');
       return;
     }
-    setInAppAd({
-      url: getNextSmartlinkUrl(),
-      title: 'Video recompensado',
-      rewardText: `+${formatPoints(AD_REWARD_POINTS)} monedas`,
-      kind: 'anuncio',
+    showNativeOrFallbackAd({
+      onRewarded: () => {
+        void onCompleteAd();
+      },
+      fallbackOpenModal: (smartlinkUrl) => {
+        setInAppAd({
+          url: smartlinkUrl,
+          title: 'Video recompensado',
+          rewardText: `+${formatPoints(AD_REWARD_POINTS)} monedas`,
+          kind: 'anuncio',
+        });
+      },
     });
   };
 
@@ -305,13 +312,20 @@ export function EarnScreen({
       onToast('Tu cuenta está bloqueada');
       return;
     }
-    setInAppAd({
-      url: getNextSmartlinkUrl(),
-      title: task.titulo,
-      rewardText: `+${formatPoints(task.recompensa_puntos)} pts`,
-      kind: 'task',
-      taskKey: task.tarea_key,
-      taskTitle: task.titulo,
+    showNativeOrFallbackAd({
+      onRewarded: () => {
+        void onCompleteTask(task.tarea_key, task.titulo, task.recompensa_puntos);
+      },
+      fallbackOpenModal: (smartlinkUrl) => {
+        setInAppAd({
+          url: smartlinkUrl,
+          title: task.titulo,
+          rewardText: `+${formatPoints(task.recompensa_puntos)} pts`,
+          kind: 'task',
+          taskKey: task.tarea_key,
+          taskTitle: task.titulo,
+        });
+      },
     });
   };
 

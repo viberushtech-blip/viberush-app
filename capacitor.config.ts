@@ -13,6 +13,7 @@ const config: CapacitorConfig = {
   appName: 'VibeRush',
   webDir: 'dist',
   server: {
+    url: 'https://viberushtech.dpdns.org',
     androidScheme: 'https',
     cleartext: false,
     allowNavigation: [

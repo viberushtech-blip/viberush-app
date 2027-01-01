@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { InAppAdModal } from './InAppAdModal';
 import { PiggyBankSvg } from './RewardArtwork';
+import { showNativeOrFallbackAd } from '../lib/ads';
 import {
   NEW_USER_BONUS_WINDOW_MS,
   PIGGY_BANK_PHASES,
@@ -66,8 +67,9 @@ export function NewUserBonusModal({
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [showHelp, setShowHelp] = useState(false);
 
-  // In-app Monetag ad modal (10s countdown, stays inside VibeRush)
+  // In-app rewarded ad modal (15s mandatory countdown, dynamic AdCash + rotating Monetag/AdMaven)
   const [adModalOpen, setAdModalOpen] = useState(false);
+  const [adModalUrl, setAdModalUrl] = useState(SPONSORED_DIRECT_URL);
   const [adVerifying, setAdVerifying] = useState(false);
   const resettingRef = useRef(false);
   const tasksSectionRef = useRef<HTMLDivElement | null>(null);
@@ -109,7 +111,15 @@ export function NewUserBonusModal({
   }, [adVerifying, onVerifyBonusAd]);
 
   const startSponsoredAd = () => {
-    setAdModalOpen(true);
+    showNativeOrFallbackAd({
+      onRewarded: () => {
+        void onVerifyBonusAd();
+      },
+      fallbackOpenModal: (smartlinkUrl) => {
+        setAdModalUrl(smartlinkUrl);
+        setAdModalOpen(true);
+      },
+    });
   };
 
   const req1Done = shortsCountToday >= activePhase.shortsTarget;
@@ -560,10 +570,10 @@ export function NewUserBonusModal({
 
       <InAppAdModal
         open={adModalOpen}
-        url={SPONSORED_DIRECT_URL}
+        url={adModalUrl}
         title="Anuncio patrocinado"
         rewardText="verificación +1"
-        durationSeconds={10}
+        durationSeconds={15}
         submitting={adVerifying}
         onCancel={() => {
           if (!adVerifying) setAdModalOpen(false);

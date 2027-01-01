@@ -203,6 +203,7 @@ export function ShortsFeed({
   const [claiming, setClaiming] = useState(false);
   const [bonusVideo, setBonusVideo] = useState<{ videoId: string; title: string } | null>(null);
   const [x2AdModalOpen, setX2AdModalOpen] = useState(false);
+  const [x2AdMode, setX2AdMode] = useState<'x2' | 'x4'>('x2');
   const [x2AdUrl, setX2AdUrl] = useState<string>(SPONSORED_DIRECT_URL);
   const [endedVideoId, setEndedVideoId] = useState<string | null>(null);
   const [iframeReloadCount, setIframeReloadCount] = useState<Record<string, number>>({});
@@ -480,6 +481,7 @@ export function ShortsFeed({
         void handleClaimX2FromNative(targetVid, targetTitle);
       },
       fallbackOpenModal: (smartlinkUrl) => {
+        setX2AdMode('x2');
         setX2AdUrl(smartlinkUrl);
         setX2AdModalOpen(true);
       },
@@ -537,10 +539,32 @@ export function ShortsFeed({
   };
 
   const handleOpenX4Chest = () => {
-    setX2AdModalOpen(false);
-    setBonusVideo(null);
-    setEndedVideoId(null);
-    onGoOfferwall();
+    if (claiming) return;
+    showNativeOrFallbackAd({
+      onRewarded: () => {
+        setX2AdModalOpen(false);
+        setBonusVideo(null);
+        setEndedVideoId(null);
+        onGoOfferwall();
+      },
+      fallbackOpenModal: (smartlinkUrl) => {
+        setX2AdMode('x4');
+        setX2AdUrl(smartlinkUrl);
+        setX2AdModalOpen(true);
+      },
+    });
+  };
+
+  const handleClaimFromRewardModal = async () => {
+    if (x2AdMode === 'x4') {
+      setX2AdModalOpen(false);
+      setX2AdMode('x2');
+      setBonusVideo(null);
+      setEndedVideoId(null);
+      onGoOfferwall();
+      return;
+    }
+    await handleClaimX2FromModal();
   };
 
   const handleDismissBonus = () => {
@@ -1366,24 +1390,27 @@ export function ShortsFeed({
               </button>
 
               <p className="pt-1 text-center text-[10px] leading-snug text-slate-400">
-                El multiplicador x2 abre el anuncio integrado aquí mismo (15s). El Cofre x4 te
-                lleva al Muro de Ofertas.
+                Los botones x2 y x4 abren el anuncio patrocinado integrado aquí mismo (15s).
               </p>
             </div>
           </div>
         </div>
       )}
 
-      {/* In-App Sponsored Ad Modal (rotating Monetag / AdMaven x2 without leaving VibeRush) */}
+      {/* In-App Sponsored Ad Modal (dynamic AdCash + rotating Monetag / AdMaven without leaving VibeRush) */}
       <InAppAdModal
         open={Boolean(bonusVideo) && x2AdModalOpen}
         url={x2AdUrl}
-        title="¡Multiplicar recompensa x2!"
-        rewardText={`+${(SHORT_REWARD_POINTS * 2).toLocaleString('en-US')} monedas`}
+        title={x2AdMode === 'x4' ? '¡Cofre x4 desbloqueable!' : '¡Multiplicar recompensa x2!'}
+        rewardText={
+          x2AdMode === 'x4'
+            ? `Muro x4 (+${(SHORT_REWARD_POINTS * 4).toLocaleString('en-US')})`
+            : `+${(SHORT_REWARD_POINTS * 2).toLocaleString('en-US')} monedas`
+        }
         durationSeconds={X2_VERIFY_SECONDS}
         submitting={claiming}
         onCancel={handleCancelX2Modal}
-        onClaim={handleClaimX2FromModal}
+        onClaim={handleClaimFromRewardModal}
       />
     </div>
   );

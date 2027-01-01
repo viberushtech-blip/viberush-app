@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Check, ExternalLink, Pause, Sparkles } from 'lucide-react';
 import { safeHttpUrl } from '../lib/supabase';
 import { openExternalUrl } from '../lib/external';
+import { cleanupAdCash, injectAdCashAutoTag } from '../lib/ads';
 
 export interface InAppAdModalProps {
   open: boolean;
@@ -27,6 +28,7 @@ export function InAppAdModal({
   const [isHidden, setIsHidden] = useState<boolean>(() =>
     typeof document !== 'undefined' ? document.hidden : false
   );
+  const adCanvasRef = useRef<HTMLDivElement>(null);
   const safeUrl = safeHttpUrl(url);
 
   // Reset timer cleanly whenever the modal opens
@@ -36,14 +38,24 @@ export function InAppAdModal({
     setIsHidden(document.hidden);
   }, [open, durationSeconds, url]);
 
-  // Suppress floating AdCash overlays while this rewarded ad modal is open
+  // Mark body while rewarded ad modal is open & dynamically inject AdCash (s5soslfana)
+  // only for the lifetime of this modal, cleaning it up completely on close/claim.
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      cleanupAdCash();
+      document.body.classList.remove('vr-ad-modal-open');
+      return;
+    }
+
     document.body.classList.add('vr-ad-modal-open');
+    const disposeAdCash = injectAdCashAutoTag(adCanvasRef.current);
+
     return () => {
+      disposeAdCash();
+      cleanupAdCash();
       document.body.classList.remove('vr-ad-modal-open');
     };
-  }, [open]);
+  }, [open, url]);
 
   // Track tab/app visibility so the timer strictly pauses when minimized or switched away
   useEffect(() => {
@@ -91,6 +103,13 @@ export function InAppAdModal({
     100,
     ((durationSeconds - secondsLeft) / Math.max(1, durationSeconds)) * 100
   );
+
+  const handleClaimClick = async () => {
+    if (!ready || submitting) return;
+    cleanupAdCash();
+    await onClaim();
+    cleanupAdCash();
+  };
 
   return (
     <div
@@ -170,8 +189,8 @@ export function InAppAdModal({
           />
         </div>
 
-        {/* Embedded ad canvas with graceful dark branded backdrop */}
-        <div className="relative min-h-0 flex-1 bg-[#090B10]">
+        {/* Embedded ad canvas with AdCash AutoTag mount + rotating Monetag/AdMaven iframe */}
+        <div ref={adCanvasRef} className="relative min-h-0 flex-1 bg-[#090B10]">
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-6 text-center"
@@ -208,7 +227,7 @@ export function InAppAdModal({
             <button
               type="button"
               disabled={submitting}
-              onClick={() => void onClaim()}
+              onClick={() => void handleClaimClick()}
               className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-emerald-500 to-teal-500 px-5 text-sm font-extrabold text-white shadow-lg shadow-emerald-500/25 transition-transform hover:brightness-105 active:scale-[0.98] disabled:opacity-60"
             >
               {submitting ? 'Acreditando...' : `✓ Reclamar ${rewardText}`}
