@@ -134,8 +134,13 @@ export function showNativeOrFallbackAd(options: {
     let handled = false;
 
     const cleanup = () => {
+      window.removeEventListener('unityAdStarted', onStarted);
       window.removeEventListener('unityAdRewarded', onReward);
       window.removeEventListener('unityAdFallback', onFallback);
+      window.clearTimeout(safetyTimer);
+    };
+
+    const onStarted = () => {
       window.clearTimeout(safetyTimer);
     };
 
@@ -153,13 +158,14 @@ export function showNativeOrFallbackAd(options: {
       options.fallbackOpenModal(getNextSmartlinkUrl());
     };
 
-    // Safety timeout in case native ads neither loads nor responds within 5 seconds
+    // Safety timeout for Start.io -> Unity Ads native waterfall before opening web fallback
     const safetyTimer = window.setTimeout(() => {
       if (!handled) {
         onFallback();
       }
-    }, 5000);
+    }, 12000);
 
+    window.addEventListener('unityAdStarted', onStarted, { once: true });
     window.addEventListener('unityAdRewarded', onReward, { once: true });
     window.addEventListener('unityAdFallback', onFallback, { once: true });
 

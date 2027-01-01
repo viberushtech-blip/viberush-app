@@ -72,23 +72,28 @@ jobs:
           npx cap sync android
           chmod +x android/gradlew
           
-          # Add Unity Ads dependency to android/app/build.gradle
+          # Add Start.io and Unity Ads dependencies to android/app/build.gradle
           GRADLE_FILE="android/app/build.gradle"
           if [ -f "$GRADLE_FILE" ]; then
             python3 - <<'PYEOF'
           path = "android/app/build.gradle"
           with open(path, "r", encoding="utf-8") as f:
               content = f.read()
-          if "unity-ads" not in content:
-              if "dependencies {" in content:
-                  content = content.replace("dependencies {", "dependencies {\n    implementation 'com.unity3d.ads:unity-ads:4.12.5'")
-                  with open(path, "w", encoding="utf-8") as f:
-                      f.write(content)
-                  print("Added Unity Ads dependency to build.gradle")
+          deps_to_add = []
+          if "com.startapp:inapp-sdk" not in content:
+              deps_to_add.append("    implementation 'com.startapp:inapp-sdk:5.1.0'")
+          if "com.unity3d.ads:unity-ads" not in content:
+              deps_to_add.append("    implementation 'com.unity3d.ads:unity-ads:4.12.5'")
+          if deps_to_add and "dependencies {" in content:
+              injection = "dependencies {\n" + "\n".join(deps_to_add)
+              content = content.replace("dependencies {", injection, 1)
+              with open(path, "w", encoding="utf-8") as f:
+                  f.write(content)
+              print("Added Start.io and Unity Ads dependencies to build.gradle")
           PYEOF
           fi
 
-          # Inject Unity Ads initialization, AndroidAds JS interface, WindowCompat system bar safety, and smart OnBackPressedCallback into MainActivity.java
+          # Inject Start.io + Unity Ads waterfall, AndroidAds JS interface, WindowCompat system bar safety, and smart OnBackPressedCallback into MainActivity.java
           python3 - <<'PYEOF'
           import os, glob, re
           paths = glob.glob("android/app/src/main/java/**/MainActivity.java", recursive=True)
@@ -99,7 +104,7 @@ jobs:
               with open(path, "r", encoding="utf-8") as f:
                   code = f.read()
 
-              if "UnityAds" not in code or "AndroidAds" not in code:
+              if "StartAppSDK" not in code or "UnityAds" not in code or "AndroidAds" not in code:
                   pkg_match = re.search(r'^\s*package\s+[^;]+;\s*', code, flags=re.MULTILINE)
                   pkg_line = pkg_match.group(0) if pkg_match else ""
                   code_no_pkg = code.replace(pkg_line, "", 1) if pkg_match else code
@@ -110,6 +115,12 @@ jobs:
           import androidx.activity.OnBackPressedCallback;
           import androidx.core.view.WindowCompat;
           import com.getcapacitor.BridgeActivity;
+          import com.startapp.sdk.adsbase.Ad;
+          import com.startapp.sdk.adsbase.StartAppAd;
+          import com.startapp.sdk.adsbase.StartAppSDK;
+          import com.startapp.sdk.adsbase.adlisteners.AdDisplayListener;
+          import com.startapp.sdk.adsbase.adlisteners.AdEventListener;
+          import com.startapp.sdk.adsbase.adlisteners.VideoListener;
           import com.unity3d.ads.IUnityAdsInitializationListener;
           import com.unity3d.ads.IUnityAdsLoadListener;
           import com.unity3d.ads.IUnityAdsShowListener;
@@ -127,8 +138,60 @@ jobs:
 
                   body = """
               private long backPressedTime = 0;
+              private final String STARTIO_APP_ID = "200791534";
               private final String GAME_ID = "800574141";
               private final String PLACEMENT_ID = "BP_Rewarded_Android";
+
+              private void dispatchJsEvent(final String eventName) {
+                  runOnUiThread(() -> {
+                      if (bridge != null && bridge.getWebView() != null) {
+                          bridge.getWebView().evaluateJavascript(
+                              "window.dispatchEvent(new CustomEvent('" + eventName + "'))",
+                              null
+                          );
+                      }
+                  });
+              }
+
+              private void showUnityRewardedAd() {
+                  runOnUiThread(() -> {
+                      UnityAds.load(PLACEMENT_ID, new UnityAdsLoadOptions(), new IUnityAdsLoadListener() {
+                          @Override
+                          public void onUnityAdsAdLoaded(String placementId) {
+                              UnityAds.show(MainActivity.this, PLACEMENT_ID, new UnityAdsShowOptions(), new IUnityAdsShowListener() {
+                                  @Override
+                                  public void onUnityAdsShowFailure(String placementId, UnityAds.UnityAdsShowError error, String message) {
+                                      android.util.Log.e("UnityAds", "Show Failed: " + message);
+                                      dispatchJsEvent("unityAdFallback");
+                                  }
+
+                                  @Override
+                                  public void onUnityAdsShowStart(String placementId) {
+                                      dispatchJsEvent("unityAdStarted");
+                                  }
+
+                                  @Override
+                                  public void onUnityAdsShowClick(String placementId) {}
+
+                                  @Override
+                                  public void onUnityAdsShowComplete(String placementId, UnityAds.UnityAdsShowCompletionState state) {
+                                      if (state == UnityAds.UnityAdsShowCompletionState.COMPLETED) {
+                                          dispatchJsEvent("unityAdRewarded");
+                                      } else {
+                                          dispatchJsEvent("unityAdFallback");
+                                      }
+                                  }
+                              });
+                          }
+
+                          @Override
+                          public void onUnityAdsFailedToLoad(String placementId, UnityAds.UnityAdsLoadError error, String message) {
+                              android.util.Log.e("UnityAds", "Load Failed: " + message);
+                              dispatchJsEvent("unityAdFallback");
+                          }
+                      });
+                  });
+              }
 
               private void handleExitDoubleBack() {
                   if (backPressedTime + 2000 > System.currentTimeMillis()) {
@@ -146,6 +209,11 @@ jobs:
                   // Keep Android system navigation bar (Triangle, Circle, Square) visible and non-overlapping
                   WindowCompat.setDecorFitsSystemWindows(getWindow(), true);
 
+                  // Initialize Start.io SDK (returnAds = false) and strictly disable automatic splash/interstitial ads
+                  StartAppSDK.init(this, STARTIO_APP_ID, false);
+                  StartAppAd.disableSplash();
+                  StartAppAd.disableAutoInterstitial();
+
                   // Initialize Unity Ads (Production mode: testMode = false)
                   UnityAds.initialize(getApplicationContext(), GAME_ID, false, new IUnityAdsInitializationListener() {
                       @Override
@@ -159,56 +227,66 @@ jobs:
                       }
                   });
 
-                  // Add JavaScript Interface for WebView
+                  // Add JavaScript Interface for WebView waterfall: Start.io -> Unity Ads -> Web Fallback
                   if (bridge != null && bridge.getWebView() != null) {
                       bridge.getWebView().addJavascriptInterface(new Object() {
                           @JavascriptInterface
                           public void showRewardedAd() {
-                              runOnUiThread(new Runnable() {
-                                  @Override
-                                  public void run() {
-                                      UnityAds.load(PLACEMENT_ID, new UnityAdsLoadOptions(), new IUnityAdsLoadListener() {
-                                          @Override
-                                          public void onUnityAdsAdLoaded(String placementId) {
-                                              UnityAds.show(MainActivity.this, PLACEMENT_ID, new UnityAdsShowOptions(), new IUnityAdsShowListener() {
-                                                  @Override
-                                                  public void onUnityAdsShowFailure(String placementId, UnityAds.UnityAdsShowError error, String message) {
-                                                      android.util.Log.e("UnityAds", "Show Failed: " + message);
-                                                      if (bridge != null && bridge.getWebView() != null) {
-                                                          bridge.getWebView().evaluateJavascript("window.dispatchEvent(new CustomEvent('unityAdFallback'))", null);
-                                                      }
-                                                  }
+                              runOnUiThread(() -> {
+                                  final StartAppAd startAppAd = new StartAppAd(MainActivity.this);
+                                  final boolean[] videoCompleted = { false };
 
-                                                  @Override
-                                                  public void onUnityAdsShowStart(String placementId) {}
+                                  startAppAd.setVideoListener(new VideoListener() {
+                                      @Override
+                                      public void onVideoCompleted() {
+                                          videoCompleted[0] = true;
+                                          android.util.Log.d("StartIO", "Rewarded video completed");
+                                          dispatchJsEvent("unityAdRewarded");
+                                      }
+                                  });
 
-                                                  @Override
-                                                  public void onUnityAdsShowClick(String placementId) {}
-
-                                                  @Override
-                                                  public void onUnityAdsShowComplete(String placementId, UnityAds.UnityAdsShowCompletionState state) {
-                                                      if (state == UnityAds.UnityAdsShowCompletionState.COMPLETED) {
-                                                          if (bridge != null && bridge.getWebView() != null) {
-                                                              bridge.getWebView().evaluateJavascript("window.dispatchEvent(new CustomEvent('unityAdRewarded'))", null);
-                                                          }
-                                                      } else {
-                                                          if (bridge != null && bridge.getWebView() != null) {
-                                                              bridge.getWebView().evaluateJavascript("window.dispatchEvent(new CustomEvent('unityAdFallback'))", null);
-                                                          }
-                                                      }
-                                                  }
-                                              });
+                                  startAppAd.loadAd(StartAppAd.AdMode.REWARDED_VIDEO, new AdEventListener() {
+                                      @Override
+                                      public void onReceiveAd(Ad ad) {
+                                          android.util.Log.d("StartIO", "Rewarded video loaded");
+                                          if (!startAppAd.isReady()) {
+                                              showUnityRewardedAd();
+                                              return;
                                           }
-
-                                          @Override
-                                          public void onUnityAdsFailedToLoad(String placementId, UnityAds.UnityAdsLoadError error, String message) {
-                                              android.util.Log.e("UnityAds", "Load Failed: " + message);
-                                              if (bridge != null && bridge.getWebView() != null) {
-                                                  bridge.getWebView().evaluateJavascript("window.dispatchEvent(new CustomEvent('unityAdFallback'))", null);
+                                          boolean shown = startAppAd.showAd(new AdDisplayListener() {
+                                              @Override
+                                              public void adHidden(Ad ad) {
+                                                  if (!videoCompleted[0]) {
+                                                      dispatchJsEvent("unityAdFallback");
+                                                  }
                                               }
+
+                                              @Override
+                                              public void adDisplayed(Ad ad) {
+                                                  dispatchJsEvent("unityAdStarted");
+                                              }
+
+                                              @Override
+                                              public void adClicked(Ad ad) {}
+
+                                              @Override
+                                              public void adNotDisplayed(Ad ad) {
+                                                  android.util.Log.w("StartIO", "Rewarded video not displayed; falling back to Unity Ads");
+                                                  showUnityRewardedAd();
+                                              }
+                                          });
+                                          if (!shown) {
+                                              android.util.Log.w("StartIO", "showAd returned false; falling back to Unity Ads");
+                                              showUnityRewardedAd();
                                           }
-                                      });
-                                  }
+                                      }
+
+                                      @Override
+                                      public void onFailedToReceiveAd(Ad ad) {
+                                          android.util.Log.w("StartIO", "Failed to load rewarded video; falling back to Unity Ads");
+                                          showUnityRewardedAd();
+                                      }
+                                  });
                               });
                           }
                       }, "AndroidAds");
@@ -250,7 +328,7 @@ jobs:
                       code = parts[0] + "public class MainActivity" + class_decl[0] + "{" + body + class_decl[1]
                       with open(path, "w", encoding="utf-8") as f:
                           f.write(code)
-                      print(f"Successfully injected Unity Ads, WindowCompat & OnBackPressedCallback into {path}")
+                      print(f"Successfully injected Start.io + Unity Ads waterfall, WindowCompat & OnBackPressedCallback into {path}")
           PYEOF
 
       - name: Configure deep link, system navigation bars, hardware acceleration and VibeRush icons
@@ -296,9 +374,21 @@ jobs:
                   </activity>"""
               xml = re.sub(r'</activity>', intent_filter, xml, count=1)
 
+          # Add Start.io App ID metadata (with return ads disabled)
+          if 'com.startapp.sdk.APPLICATION_ID' not in xml:
+              startio_meta = """
+                  <meta-data
+                      android:name="com.startapp.sdk.APPLICATION_ID"
+                      android:value="200791534" />
+                  <meta-data
+                      android:name="com.startapp.sdk.RETURN_ADS_ENABLED"
+                      android:value="false" />
+              </application>"""
+              xml = re.sub(r'</application>', startio_meta, xml, count=1)
+
           with open(path, "w", encoding="utf-8") as f:
               f.write(xml)
-          print("Updated AndroidManifest.xml with hardwareAccelerated, adjustResize, singleTask, and OAuth deep-link intent-filter")
+          print("Updated AndroidManifest.xml with hardwareAccelerated, adjustResize, singleTask, OAuth deep-link intent-filter, and Start.io metadata")
           PYEOF
           fi
 
