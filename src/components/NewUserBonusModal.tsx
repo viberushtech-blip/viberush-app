@@ -11,10 +11,9 @@ import {
   Video,
   X,
 } from 'lucide-react';
+import { InAppAdModal } from './InAppAdModal';
 import { PiggyBankSvg } from './RewardArtwork';
-import { openExternalUrl } from '../lib/external';
 import {
-  AD_DURATION_SECONDS,
   NEW_USER_BONUS_WINDOW_MS,
   PIGGY_BANK_PHASES,
   Perfil,
@@ -67,11 +66,9 @@ export function NewUserBonusModal({
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [showHelp, setShowHelp] = useState(false);
 
-  // Mandatory 15-second Monetag verification timer inside modal
-  const [adTimerActive, setAdTimerActive] = useState(false);
-  const [adSecondsLeft, setAdSecondsLeft] = useState(AD_DURATION_SECONDS);
+  // In-app Monetag ad modal (10s countdown, stays inside VibeRush)
+  const [adModalOpen, setAdModalOpen] = useState(false);
   const [adVerifying, setAdVerifying] = useState(false);
-  const finishedRef = useRef(false);
   const resettingRef = useRef(false);
   const tasksSectionRef = useRef<HTMLDivElement | null>(null);
 
@@ -101,31 +98,18 @@ export function NewUserBonusModal({
   }, [diffSec, allPhasesDone, onResetCycle]);
 
   const completeAdStep = useCallback(async () => {
-    if (finishedRef.current) return;
-    finishedRef.current = true;
+    if (adVerifying) return;
     setAdVerifying(true);
     try {
       await onVerifyBonusAd();
     } finally {
       setAdVerifying(false);
-      setAdTimerActive(false);
+      setAdModalOpen(false);
     }
-  }, [onVerifyBonusAd]);
-
-  useEffect(() => {
-    if (!adTimerActive) return;
-    if (adSecondsLeft <= 0) {
-      void completeAdStep();
-      return;
-    }
-    const t = window.setTimeout(() => setAdSecondsLeft((s) => s - 1), 1000);
-    return () => window.clearTimeout(t);
-  }, [adTimerActive, adSecondsLeft, completeAdStep]);
+  }, [adVerifying, onVerifyBonusAd]);
 
   const startSponsoredAd = () => {
-    finishedRef.current = false;
-    setAdSecondsLeft(AD_DURATION_SECONDS);
-    setAdTimerActive(true);
+    setAdModalOpen(true);
   };
 
   const req1Done = shortsCountToday >= activePhase.shortsTarget;
@@ -491,24 +475,14 @@ export function NewUserBonusModal({
                       <Check className="h-3.5 w-3.5" />
                       Verificado
                     </span>
-                  ) : adTimerActive ? (
-                    <span className="flex h-9 shrink-0 items-center rounded-full bg-slate-900 px-3.5 font-mono text-xs font-bold tabular-nums text-amber-300">
-                      {adVerifying ? 'Validando...' : `${adSecondsLeft}s`}
-                    </span>
                   ) : (
-                    <a
-                      href={SPONSORED_DIRECT_URL}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onClick={(e) => {
-                        e.preventDefault();
-                        openExternalUrl(SPONSORED_DIRECT_URL);
-                        startSponsoredAd();
-                      }}
+                    <button
+                      type="button"
+                      onClick={startSponsoredAd}
                       className="flex h-9 shrink-0 items-center whitespace-nowrap rounded-full bg-gradient-to-r from-[#FF617B] to-[#FF2E63] px-4 text-xs font-extrabold text-white shadow-sm shadow-rose-500/25 transition-transform hover:brightness-105 active:scale-[0.97]"
                     >
                       Completar
-                    </a>
+                    </button>
                   )}
                 </div>
 
@@ -581,6 +555,19 @@ export function NewUserBonusModal({
           </section>
         </div>
       </div>
+
+      <InAppAdModal
+        open={adModalOpen}
+        url={SPONSORED_DIRECT_URL}
+        title="Anuncio patrocinado"
+        rewardText="verificación +1"
+        durationSeconds={10}
+        submitting={adVerifying}
+        onCancel={() => {
+          if (!adVerifying) setAdModalOpen(false);
+        }}
+        onClaim={completeAdStep}
+      />
     </div>
   );
 }

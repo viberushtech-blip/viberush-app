@@ -73,6 +73,8 @@ export function buildYouTubeEmbedUrl(videoId: string): string {
     controls: '0',
     modestbranding: '1',
     rel: '0',
+    showinfo: '0',
+    iv_load_policy: '3',
     playsinline: '1',
   });
   return `https://www.youtube.com/embed/${safeId}?${params.toString()}`;

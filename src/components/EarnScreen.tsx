@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Check,
   Clock,
@@ -13,9 +13,9 @@ import {
   Share2,
   TrendingUp,
   Users,
-  X,
 } from 'lucide-react';
 import { AdsterraNativeBanner } from './AdsterraNativeBanner';
+import { InAppAdModal } from './InAppAdModal';
 import { LeaderboardSection } from './LeaderboardSection';
 import {
   CoinIcon,
@@ -166,12 +166,16 @@ export function EarnScreen({
     return () => window.clearInterval(id);
   }, [tickerMessages.length]);
 
-  // 15-second rewarded ad modal with automatic credit on completion
-  const [adModalOpen, setAdModalOpen] = useState(false);
-  const [adSecondsLeft, setAdSecondsLeft] = useState(AD_DURATION_SECONDS);
+  // In-app sponsored ad modal (10s countdown, stays inside VibeRush)
+  const [inAppAd, setInAppAd] = useState<{
+    url: string;
+    title: string;
+    rewardText: string;
+    kind: 'anuncio' | 'streak_x2' | 'task';
+    taskKey?: string;
+    taskTitle?: string;
+  } | null>(null);
   const [adCrediting, setAdCrediting] = useState(false);
-  const [adMode, setAdMode] = useState<'anuncio' | 'streak_x2'>('anuncio');
-  const adCompletedRef = useRef(false);
 
   // Mandatory verification countdown end timestamps (ms) per task_key
   const [taskTimerEnds, setTaskTimerEnds] = useState<Record<string, number>>({});
@@ -251,31 +255,22 @@ export function EarnScreen({
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
-  const finishAdAutomatically = useCallback(async () => {
-    if (adCompletedRef.current) return;
-    adCompletedRef.current = true;
+  const handleClaimInAppAd = useCallback(async () => {
+    if (!inAppAd || adCrediting) return;
     setAdCrediting(true);
     try {
-      if (adMode === 'streak_x2') {
+      if (inAppAd.kind === 'streak_x2') {
         await onClaimStreak(2);
+      } else if (inAppAd.kind === 'task' && inAppAd.taskKey && inAppAd.taskTitle) {
+        await onCompleteTask(inAppAd.taskKey, inAppAd.taskTitle);
       } else {
         await onCompleteAd();
       }
     } finally {
       setAdCrediting(false);
-      setAdModalOpen(false);
+      setInAppAd(null);
     }
-  }, [adMode, onClaimStreak, onCompleteAd]);
-
-  useEffect(() => {
-    if (!adModalOpen) return;
-    if (adSecondsLeft <= 0) {
-      void finishAdAutomatically();
-      return;
-    }
-    const timer = window.setTimeout(() => setAdSecondsLeft((s) => s - 1), 1000);
-    return () => window.clearTimeout(timer);
-  }, [adModalOpen, adSecondsLeft, finishAdAutomatically]);
+  }, [inAppAd, adCrediting, onClaimStreak, onCompleteAd, onCompleteTask]);
 
   const handleStartAd = () => {
     if (profile.bloqueado) {
@@ -286,27 +281,43 @@ export function EarnScreen({
       onToast('Alcanzaste el límite diario de videos y anuncios');
       return;
     }
-    adCompletedRef.current = false;
-    setAdMode('anuncio');
-    setAdSecondsLeft(AD_DURATION_SECONDS);
-    setAdModalOpen(true);
+    setInAppAd({
+      url: SPONSORED_DIRECT_URL,
+      title: 'Video recompensado',
+      rewardText: `+${formatPoints(AD_REWARD_POINTS)} pts`,
+      kind: 'anuncio',
+    });
   };
 
   const handleStartStreakX2 = () => {
     if (profile.bloqueado || streakClaimedToday) return;
-    adCompletedRef.current = false;
-    setAdMode('streak_x2');
-    setAdSecondsLeft(AD_DURATION_SECONDS);
-    setAdModalOpen(true);
+    setInAppAd({
+      url: ADMAVEN_SMARTLINK_URL,
+      title: 'Duplicar Bono Diario x2',
+      rewardText: `+${formatPoints(STREAK_REWARDS[activeDayIndex] * 2)} pts`,
+      kind: 'streak_x2',
+    });
   };
 
-  const handleCloseAd = () => {
-    if (adCrediting) return;
-    adCompletedRef.current = true;
-    setAdModalOpen(false);
-    if (adSecondsLeft > 0) {
-      onToast('Cerraste el anuncio antes de terminar');
+  const handleStartSponsoredTaskModal = (task: Tarea, url: string) => {
+    if (profile.bloqueado) {
+      onToast('Tu cuenta está bloqueada');
+      return;
     }
+    setInAppAd({
+      url,
+      title: task.titulo,
+      rewardText: `+${formatPoints(task.recompensa_puntos)} pts`,
+      kind: 'task',
+      taskKey: task.tarea_key,
+      taskTitle: task.titulo,
+    });
+  };
+
+  const handleCancelInAppAd = () => {
+    if (adCrediting) return;
+    setInAppAd(null);
+    onToast('Cerraste el anuncio antes de terminar');
   };
 
   const handleCopyText = async (value: string, type: 'code' | 'link') => {
@@ -355,11 +366,6 @@ export function EarnScreen({
     const ok = await onRedeemReferral(code);
     if (ok) setReferralInput('');
   };
-
-  const adProgressPct = Math.min(
-    100,
-    ((AD_DURATION_SECONDS - adSecondsLeft) / AD_DURATION_SECONDS) * 100
-  );
 
   return (
     <div className="space-y-5">
@@ -749,19 +755,30 @@ export function EarnScreen({
                       )
                     ) : externalUrl ? (
                       !timerStarted ? (
-                        <a
-                          href={externalUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          onClick={(e) => {
-                            e.preventDefault();
-                            openExternalUrl(externalUrl);
-                            startTaskTimer(task.tarea_key, timerTotal);
-                          }}
-                          className="flex h-9 min-w-[82px] items-center justify-center gap-1 whitespace-nowrap rounded-full bg-gradient-to-r from-[#FF4B77] to-[#E11D48] px-3.5 font-mono text-xs font-extrabold tabular-nums text-white shadow-sm shadow-rose-500/20 transition-transform hover:brightness-105 active:scale-95"
-                        >
-                          {renderRewardPill()}
-                        </a>
+                        isSponsoredTask ? (
+                          <button
+                            type="button"
+                            disabled={profile.bloqueado}
+                            onClick={() => handleStartSponsoredTaskModal(task, externalUrl)}
+                            className="flex h-9 min-w-[82px] items-center justify-center gap-1 whitespace-nowrap rounded-full bg-gradient-to-r from-[#FF4B77] to-[#E11D48] px-3.5 font-mono text-xs font-extrabold tabular-nums text-white shadow-sm shadow-rose-500/20 transition-transform hover:brightness-105 active:scale-95 disabled:opacity-60"
+                          >
+                            {renderRewardPill()}
+                          </button>
+                        ) : (
+                          <a
+                            href={externalUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              openExternalUrl(externalUrl);
+                              startTaskTimer(task.tarea_key, timerTotal);
+                            }}
+                            className="flex h-9 min-w-[82px] items-center justify-center gap-1 whitespace-nowrap rounded-full bg-gradient-to-r from-[#FF4B77] to-[#E11D48] px-3.5 font-mono text-xs font-extrabold tabular-nums text-white shadow-sm shadow-rose-500/20 transition-transform hover:brightness-105 active:scale-95"
+                          >
+                            {renderRewardPill()}
+                          </a>
+                        )
                       ) : !timerFinished ? (
                         <>
                           <a
@@ -922,20 +939,14 @@ export function EarnScreen({
             </button>
 
             {!streakClaimedToday && !profile.bloqueado && busyKey !== 'racha' && (
-              <a
-                href={ADMAVEN_SMARTLINK_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={(e) => {
-                  e.preventDefault();
-                  openExternalUrl(ADMAVEN_SMARTLINK_URL);
-                  handleStartStreakX2();
-                }}
+              <button
+                type="button"
+                onClick={handleStartStreakX2}
                 className="flex h-12 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-gradient-to-r from-amber-400 to-orange-500 px-4 text-xs font-extrabold text-slate-950 shadow-sm transition-transform hover:brightness-105 active:scale-[0.98]"
               >
                 <Flame className="h-4 w-4" />
                 {`Duplicar x2 (+${STREAK_REWARDS[activeDayIndex] * 2})`}
-              </a>
+              </button>
             )}
           </div>
         </section>
@@ -979,20 +990,14 @@ export function EarnScreen({
           </div>
 
           {adsRemaining > 0 && busyKey !== 'anuncio' && !profile.bloqueado ? (
-            <a
-              href={SPONSORED_DIRECT_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={(e) => {
-                e.preventDefault();
-                openExternalUrl(SPONSORED_DIRECT_URL);
-                handleStartAd();
-              }}
+            <button
+              type="button"
+              onClick={handleStartAd}
               className="mt-5 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-slate-900 px-5 text-sm font-bold text-white transition-colors hover:bg-slate-800 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-200"
             >
               <Play className="h-4 w-4" />
-              {`Ver anuncio ${AD_DURATION_SECONDS}s (+${AD_REWARD_POINTS} pts)`}
-            </a>
+              {`Ver anuncio 10s (+${AD_REWARD_POINTS} pts)`}
+            </button>
           ) : (
             <button
               type="button"
@@ -1223,52 +1228,17 @@ export function EarnScreen({
         </div>
       </section>
 
-      {/* Rewarded ad 15-second auto-credit modal */}
-      {adModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 px-4 pt-[max(1rem,env(safe-area-inset-top,0px))] pb-[max(1rem,env(safe-area-inset-bottom,0px))] backdrop-blur-sm">
-          <div className="animate-slide-up w-full max-w-sm rounded-3xl bg-white p-6 text-center shadow-xl dark:bg-[#131720]">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                {adMode === 'streak_x2' ? 'Duplicar Bono Diario x2' : 'Video recompensado'}
-              </span>
-              <button
-                type="button"
-                onClick={handleCloseAd}
-                aria-label="Cerrar anuncio"
-                className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div className="mt-4 flex h-48 flex-col items-center justify-center rounded-2xl bg-slate-900 p-6 text-white">
-              <p className="text-lg font-extrabold tracking-tight">
-                Vibe<span className="text-rose-500">Rush</span> Sponsor
-              </p>
-              <p className="mt-2 font-mono text-4xl font-semibold tabular-nums text-white">
-                {adCrediting ? '✓' : `${adSecondsLeft}s`}
-              </p>
-              <p className="mt-2 text-xs text-slate-300">
-                {adCrediting
-                  ? 'Acreditando puntos automáticamente...'
-                  : 'Los puntos se sumarán al terminar el contador'}
-              </p>
-              <div className="mt-4 h-1.5 w-full overflow-hidden rounded-full bg-slate-700">
-                <div
-                  className="h-full rounded-full bg-rose-500 transition-all duration-1000 ease-linear"
-                  style={{ width: `${adProgressPct}%` }}
-                />
-              </div>
-            </div>
-
-            <p className="mt-4 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
-              {adMode === 'streak_x2'
-                ? `Recompensa x2: +${STREAK_REWARDS[activeDayIndex] * 2} puntos`
-                : `Recompensa: +${AD_REWARD_POINTS} puntos`}
-            </p>
-          </div>
-        </div>
-      )}
+      {/* Clean In-App Sponsored Ad Modal (Monetag & AdMaven without leaving VibeRush) */}
+      <InAppAdModal
+        open={Boolean(inAppAd)}
+        url={inAppAd?.url ?? ''}
+        title={inAppAd?.title ?? 'Anuncio patrocinado'}
+        rewardText={inAppAd?.rewardText ?? `+${AD_REWARD_POINTS} pts`}
+        durationSeconds={10}
+        submitting={adCrediting}
+        onCancel={handleCancelInAppAd}
+        onClaim={handleClaimInAppAd}
+      />
 
       {/* Interactive 3-question survey modal */}
       {activeSurveyTask && (

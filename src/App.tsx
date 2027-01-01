@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { App as CapApp } from '@capacitor/app';
+import { Browser } from '@capacitor/browser';
+import { Capacitor } from '@capacitor/core';
 import { Session } from '@supabase/supabase-js';
 import {
   AlertTriangle,
@@ -109,6 +112,12 @@ export default function App() {
   const toastTimer = useRef<number | undefined>(undefined);
   const pendingReferralRef = useRef<string | undefined>(undefined);
   const activeSecondsRef = useRef(0);
+  const backStateRef = useRef<{ tab: Tab; legalDoc: LegalDocType | null; bonusModalOpen: boolean }>({
+    tab: 'inicio',
+    legalDoc: null,
+    bonusModalOpen: false,
+  });
+  const lastBackPressRef = useRef(0);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -137,6 +146,84 @@ export default function App() {
       // ignore storage errors
     }
   }, [darkMode]);
+
+  // Keep latest navigation/modal state in a ref for Android hardware back button
+  useEffect(() => {
+    backStateRef.current = { tab, legalDoc, bonusModalOpen };
+  }, [tab, legalDoc, bonusModalOpen]);
+
+  // Smart Android hardware back button + Chrome Custom Tabs OAuth return handler
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+
+    const backPromise = CapApp.addListener('backButton', () => {
+      // Allow nested modals (InAppAdModal, Surveys, Shorts drawers) to intercept first
+      const backEvent = new CustomEvent('vr:android-back', { cancelable: true });
+      const notPrevented = window.dispatchEvent(backEvent);
+      if (!notPrevented) return;
+
+      const { tab: currentTab, legalDoc: currentLegal, bonusModalOpen: currentBonus } =
+        backStateRef.current;
+
+      if (currentLegal) {
+        setLegalDoc(null);
+        return;
+      }
+      if (currentBonus) {
+        setBonusModalOpen(false);
+        return;
+      }
+      if (currentTab === 'admin') {
+        setTab('perfil');
+        return;
+      }
+      if (currentTab !== 'inicio') {
+        setTab('inicio');
+        return;
+      }
+
+      const now = Date.now();
+      if (now - lastBackPressRef.current < 2000) {
+        void CapApp.exitApp();
+      } else {
+        lastBackPressRef.current = now;
+        showToast('Presiona atrás otra vez para salir');
+      }
+    });
+
+    const urlPromise = CapApp.addListener('appUrlOpen', async ({ url }) => {
+      try {
+        await Browser.close();
+      } catch {
+        // ignore if no custom tab open
+      }
+      if (!supabase || !url) return;
+      try {
+        const parsed = new URL(url);
+        const code = parsed.searchParams.get('code');
+        if (code) {
+          await supabase.auth.exchangeCodeForSession(code);
+          return;
+        }
+        const hashParams = new URLSearchParams(parsed.hash.replace(/^#/, ''));
+        const accessToken = hashParams.get('access_token');
+        const refreshToken = hashParams.get('refresh_token');
+        if (accessToken && refreshToken) {
+          await supabase.auth.setSession({
+            access_token: accessToken,
+            refresh_token: refreshToken,
+          });
+        }
+      } catch {
+        // ignore malformed URLs
+      }
+    });
+
+    return () => {
+      void backPromise.then((handle) => handle.remove());
+      void urlPromise.then((handle) => handle.remove());
+    };
+  }, [showToast]);
 
   // Listen to Supabase Auth session
   useEffect(() => {
@@ -616,7 +703,8 @@ export default function App() {
           }
           return false;
         }
-        const earned = Number(data ?? expectedPoints);
+        const numericData = Number(data);
+        const earned = Number.isFinite(numericData) && numericData > 0 ? numericData : expectedPoints;
         // Actualización instantánea en UI antes de reconciliar con el servidor
         setProfile((prev) =>
           prev ? { ...prev, puntos: prev.puntos + earned } : prev

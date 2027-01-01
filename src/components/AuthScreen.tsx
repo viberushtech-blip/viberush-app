@@ -11,6 +11,8 @@ import {
   Sun,
   User,
 } from 'lucide-react';
+import { Capacitor } from '@capacitor/core';
+import { Browser } from '@capacitor/browser';
 import { LegalDocType, LegalModal } from './LegalModal';
 import { supabase } from '../lib/supabase';
 import { PAYPAL_LOGO_SRC } from '../types';
@@ -243,14 +245,30 @@ export function AuthScreen({ darkMode, onToggleTheme, onAuthSuccess }: AuthScree
 
     setLoading(true);
     try {
-      const { error: oauthError } = await supabase.auth.signInWithOAuth({
+      const isNative = Capacitor.isNativePlatform();
+      const redirectTo = isNative ? 'https://viberushtech.dpdns.org' : window.location.origin;
+
+      const { data, error: oauthError } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
-          redirectTo: window.location.origin,
+          redirectTo,
+          skipBrowserRedirect: isNative,
+          queryParams: {
+            prompt: 'select_account',
+          },
         },
       });
       if (oauthError) {
         setError(translateAuthError(oauthError.message));
+        setLoading(false);
+        return;
+      }
+
+      if (isNative && data?.url) {
+        await Browser.open({
+          url: data.url,
+          presentationStyle: 'popover',
+        });
         setLoading(false);
       }
     } catch {

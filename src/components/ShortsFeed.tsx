@@ -19,8 +19,8 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
+import { InAppAdModal } from './InAppAdModal';
 import { CoinIcon } from './RewardArtwork';
-import { openExternalUrl } from '../lib/external';
 import { buildYouTubeEmbedUrl, fetchYouTubeShorts, getYouTubeThumbnail } from '../lib/youtube';
 import {
   AppConfig,
@@ -179,7 +179,7 @@ export function ShortsFeed({
   const [elapsedMs, setElapsedMs] = useState(0);
   const [claiming, setClaiming] = useState(false);
   const [bonusVideo, setBonusVideo] = useState<{ videoId: string; title: string } | null>(null);
-  const [x2SecondsLeft, setX2SecondsLeft] = useState<number | null>(null);
+  const [x2AdModalOpen, setX2AdModalOpen] = useState(false);
   const [coinBurst, setCoinBurst] = useState<{ id: number; points: number } | null>(null);
   const [pageVisible, setPageVisible] = useState<boolean>(() =>
     typeof document === 'undefined' ? true : !document.hidden
@@ -189,7 +189,6 @@ export function ShortsFeed({
   const scrollRef = useRef<HTMLDivElement>(null);
   const slideRefs = useRef<(HTMLDivElement | null)[]>([]);
   const shownBonusRef = useRef<Set<string>>(new Set());
-  const x2ClaimedRef = useRef(false);
   const burstTimerRef = useRef<number | undefined>(undefined);
 
   const triggerCoinBurst = useCallback((points: number) => {
@@ -385,8 +384,6 @@ export function ShortsFeed({
     const vid = activeVideo.videoId;
     if (shownBonusRef.current.has(vid)) return;
     shownBonusRef.current.add(vid);
-    x2ClaimedRef.current = false;
-    setX2SecondsLeft(null);
     triggerCoinBurst(SHORT_REWARD_POINTS);
     setBonusVideo({ videoId: vid, title: activeVideo.title });
   }, [
@@ -399,34 +396,23 @@ export function ShortsFeed({
     triggerCoinBurst,
   ]);
 
-  // Run mandatory 10s verification countdown for x2 Multiplier bonus
+  // Allow Android back button to close Shorts drawers/modals before leaving tab
   useEffect(() => {
-    if (!bonusVideo || x2SecondsLeft === null) return;
-    if (x2SecondsLeft <= 0) {
-      if (x2ClaimedRef.current) return;
-      x2ClaimedRef.current = true;
-      setClaiming(true);
-      void (async () => {
-        const ok = await onClaimShortReward(bonusVideo.videoId, bonusVideo.title, 2);
-        if (ok) {
-          setRewardedIds((prev) =>
-            prev.includes(bonusVideo.videoId) ? prev : [...prev, bonusVideo.videoId]
-          );
-          triggerCoinBurst(SHORT_REWARD_POINTS * 2);
-        }
-        setClaiming(false);
-        setX2SecondsLeft(null);
+    if (!activityOpen && !bonusVideo) return;
+    const handleBack = (e: Event) => {
+      if (x2AdModalOpen) return; // InAppAdModal handles its own back press
+      e.preventDefault();
+      if (activityOpen) {
+        setActivityOpen(false);
+        return;
+      }
+      if (bonusVideo && !claiming) {
         setBonusVideo(null);
-      })();
-      return;
-    }
-
-    const timer = window.setTimeout(
-      () => setX2SecondsLeft((s) => (s === null ? null : Math.max(0, s - 1))),
-      1000
-    );
-    return () => window.clearTimeout(timer);
-  }, [bonusVideo, x2SecondsLeft, onClaimShortReward, triggerCoinBurst]);
+      }
+    };
+    window.addEventListener('vr:android-back', handleBack);
+    return () => window.removeEventListener('vr:android-back', handleBack);
+  }, [activityOpen, bonusVideo, x2AdModalOpen, claiming]);
 
   const handleClaimBaseReward = async () => {
     if (!bonusVideo || claiming) return;
@@ -439,24 +425,44 @@ export function ShortsFeed({
       triggerCoinBurst(SHORT_REWARD_POINTS);
     }
     setClaiming(false);
-    setX2SecondsLeft(null);
     setBonusVideo(null);
   };
 
   const handleStartX2Bonus = () => {
-    x2ClaimedRef.current = false;
-    setX2SecondsLeft(X2_VERIFY_SECONDS);
+    if (!bonusVideo || claiming) return;
+    setX2AdModalOpen(true);
+  };
+
+  const handleClaimX2FromModal = async () => {
+    if (!bonusVideo || claiming) return;
+    setClaiming(true);
+    const ok = await onClaimShortReward(bonusVideo.videoId, bonusVideo.title, 2);
+    if (ok) {
+      setRewardedIds((prev) =>
+        prev.includes(bonusVideo.videoId) ? prev : [...prev, bonusVideo.videoId]
+      );
+      triggerCoinBurst(SHORT_REWARD_POINTS * 2);
+    }
+    setClaiming(false);
+    setX2AdModalOpen(false);
+    setBonusVideo(null);
+  };
+
+  const handleCancelX2Modal = () => {
+    if (claiming) return;
+    setX2AdModalOpen(false);
+    onToast('Espera a que termine el anuncio para multiplicar x2');
   };
 
   const handleOpenX4Chest = () => {
-    setX2SecondsLeft(null);
+    setX2AdModalOpen(false);
     setBonusVideo(null);
     onGoOfferwall();
   };
 
   const handleDismissBonus = () => {
     if (claiming) return;
-    setX2SecondsLeft(null);
+    setX2AdModalOpen(false);
     setBonusVideo(null);
   };
 
@@ -542,137 +548,123 @@ export function ShortsFeed({
   );
 
   return (
-    <div className="flex h-[calc(100dvh-4rem-env(safe-area-inset-bottom,0px))] w-full flex-col overflow-hidden bg-[#06070A] text-white lg:h-screen">
-      {/* Top Bar (STRICTLY outside the YouTube player frame) */}
-      <header className="z-20 shrink-0 border-b border-white/10 bg-[#0B0D12]/95 px-3 pt-[max(0.625rem,env(safe-area-inset-top,0px))] pb-2 backdrop-blur-md">
-        {/* Mobile compact brand + balance + controls row */}
-        <div className="mb-2 flex items-center justify-between gap-2 lg:hidden">
-          <span className="whitespace-nowrap text-base font-extrabold tracking-tight text-white">
-            Vibe<span className="text-rose-500">Rush</span>
-          </span>
-
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={onGoWithdraw}
-              className="flex h-8 items-center gap-1.5 rounded-full bg-white/10 px-3 font-mono text-xs font-semibold tabular-nums text-white transition-colors hover:bg-white/20"
-            >
-              <span>{formatPoints(profile.puntos)}</span>
-              <span className="text-[10px] font-medium text-emerald-400">
-                ${formatUsd(usdBalance)}
+    <div className="relative flex h-[calc(100dvh-64px-env(safe-area-inset-bottom,0px))] w-full flex-col overflow-hidden bg-black text-white lg:h-screen lg:flex-row">
+      {/* Full-Screen Video Feed Area (edge-to-edge on mobile, TikTok / Reel Rush style) */}
+      <div className="relative flex h-full min-w-0 flex-1 overflow-hidden bg-black">
+        {/* Floating Translucent Top Bar OVER the video */}
+        <header className="pointer-events-none absolute inset-x-0 top-0 z-30 bg-gradient-to-b from-black/80 via-black/45 to-transparent px-3 pt-[max(0.625rem,env(safe-area-inset-top,0px))] pb-4">
+          <div className="pointer-events-auto">
+            {/* Mobile compact brand + balance + quick controls */}
+            <div className="mb-2 flex items-center justify-between gap-2 lg:hidden">
+              <span className="whitespace-nowrap text-base font-extrabold tracking-tight text-white drop-shadow">
+                Vibe<span className="text-rose-500">Rush</span>
               </span>
-            </button>
 
-            <button
-              type="button"
-              onClick={() => setActivityOpen(true)}
-              aria-label="Ver historial y retiros"
-              className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10 text-slate-200 hover:bg-white/20"
-            >
-              <History className="h-4 w-4" />
-            </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={onGoWithdraw}
+                  className="flex h-8 items-center gap-1.5 rounded-full bg-black/50 px-3 font-mono text-xs font-semibold tabular-nums text-white ring-1 ring-white/15 backdrop-blur-md transition-colors hover:bg-black/70"
+                >
+                  <CoinIcon className="h-3.5 w-3.5 shrink-0" />
+                  <span>{formatPoints(profile.puntos)}</span>
+                  <span className="text-[10px] font-medium text-emerald-300">
+                    ${formatUsd(usdBalance)}
+                  </span>
+                </button>
 
-            {profile.rol === 'admin' && (
+                <button
+                  type="button"
+                  onClick={() => setActivityOpen(true)}
+                  aria-label="Ver historial y retiros"
+                  className="flex h-8 w-8 items-center justify-center rounded-full bg-black/50 text-slate-100 ring-1 ring-white/15 backdrop-blur-md hover:bg-black/70"
+                >
+                  <History className="h-4 w-4" />
+                </button>
+
+                {profile.rol === 'admin' && (
+                  <button
+                    type="button"
+                    onClick={onOpenAdmin}
+                    aria-label="Panel de Administración"
+                    className="flex h-8 w-8 items-center justify-center rounded-full bg-rose-600/70 text-white backdrop-blur-md hover:bg-rose-600"
+                  >
+                    <Shield className="h-4 w-4" />
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={onToggleTheme}
+                  aria-label={darkMode ? 'Modo claro' : 'Modo oscuro'}
+                  className="flex h-8 w-8 items-center justify-center rounded-full bg-black/50 text-slate-100 ring-1 ring-white/15 backdrop-blur-md hover:bg-black/70"
+                >
+                  {darkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+                </button>
+              </div>
+            </div>
+
+            {/* Swipeable Category Pills + Quick Bono/Ranking Actions */}
+            <div className="flex items-center gap-2">
+              <div
+                role="tablist"
+                aria-label="Categorías de Shorts"
+                className="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto pb-0.5"
+              >
+                {SHORT_CATEGORIES.map((cat) => {
+                  const active = cat.id === category;
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => setCategory(cat.id)}
+                      className={`h-7 shrink-0 whitespace-nowrap rounded-full px-3 text-[11px] font-bold backdrop-blur-md transition-colors ${
+                        active
+                          ? 'bg-rose-600 text-white shadow-sm'
+                          : 'bg-black/45 text-white/90 ring-1 ring-white/15 hover:bg-black/65'
+                      }`}
+                    >
+                      {cat.label}
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  onClick={() => void loadCategory(category, { forceRefresh: true })}
+                  disabled={loading}
+                  aria-label="Actualizar Shorts"
+                  title="Actualizar feed"
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-black/45 text-white ring-1 ring-white/15 backdrop-blur-md hover:bg-black/65 disabled:opacity-50"
+                >
+                  <RefreshCw className={`h-3 w-3 ${loading ? 'animate-spin' : ''}`} />
+                </button>
+              </div>
+
               <button
                 type="button"
-                onClick={onOpenAdmin}
-                aria-label="Panel de Administración"
-                className="flex h-8 w-8 items-center justify-center rounded-full bg-rose-600/20 text-rose-400 hover:bg-rose-600/30"
+                onClick={onGoRanking}
+                aria-label="Ver Ranking en Vivo"
+                className="flex h-7 shrink-0 items-center gap-1 rounded-full bg-amber-500/85 px-2.5 text-[10px] font-extrabold text-slate-950 backdrop-blur-md hover:bg-amber-400"
               >
-                <Shield className="h-4 w-4" />
+                <Trophy className="h-3 w-3" />
+                Ranking
               </button>
-            )}
-
-            <button
-              type="button"
-              onClick={onToggleTheme}
-              aria-label={darkMode ? 'Modo claro' : 'Modo oscuro'}
-              className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10 text-slate-200 hover:bg-white/20"
-            >
-              {darkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-            </button>
-          </div>
-        </div>
-
-        {/* Swipeable Category Pills */}
-        <div
-          role="tablist"
-          aria-label="Categorías de Shorts"
-          className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5"
-        >
-          {SHORT_CATEGORIES.map((cat) => {
-            const active = cat.id === category;
-            return (
               <button
-                key={cat.id}
                 type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setCategory(cat.id)}
-                className={`h-8 shrink-0 whitespace-nowrap rounded-full px-3.5 text-xs font-semibold transition-colors ${
-                  active
-                    ? 'bg-rose-600 text-white'
-                    : 'bg-white/10 text-slate-200 hover:bg-white/20'
-                }`}
+                onClick={onGoEarn}
+                className="hidden h-7 shrink-0 items-center rounded-full bg-rose-600/90 px-2.5 text-[10px] font-extrabold text-white backdrop-blur-md hover:bg-rose-500 sm:flex"
               >
-                {cat.label}
-              </button>
-            );
-          })}
-          <button
-            type="button"
-            onClick={() => void loadCategory(category, { forceRefresh: true })}
-            disabled={loading}
-            aria-label="Actualizar Shorts"
-            title="Actualizar feed"
-            className="ml-auto flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/10 text-slate-300 hover:bg-white/20 disabled:opacity-50"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-          </button>
-        </div>
-
-        {/* Mobile policy-compliant banner OUTSIDE the video frame */}
-        <div className="mt-2 flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-1.5 lg:hidden">
-          <div className="min-w-0">
-            <p className="truncate text-[11px] font-medium text-slate-300">
-              <span className="mr-1.5 text-[10px] font-bold uppercase tracking-wider text-amber-400">
                 Bono
-              </span>
-              {limitReached
-                ? 'Límite diario de Shorts completado'
-                : `Recompensas hoy: ${adsWatchedToday}/${dailyLimit} · +${SHORT_REWARD_POINTS} pts c/u`}
-            </p>
+              </button>
+            </div>
           </div>
-          <div className="flex shrink-0 items-center gap-1.5">
-            <button
-              type="button"
-              onClick={onGoRanking}
-              aria-label="Ver Ranking en Vivo"
-              className="flex shrink-0 items-center gap-1 rounded-lg border border-amber-400/35 bg-amber-500/15 px-2.5 py-1 text-[11px] font-semibold text-amber-300 hover:bg-amber-500/25"
-            >
-              <Trophy className="h-3 w-3" />
-              Ranking
-            </button>
-            <button
-              type="button"
-              onClick={onGoEarn}
-              className="shrink-0 rounded-lg bg-rose-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-rose-700"
-            >
-              Más tareas
-            </button>
-          </div>
-        </div>
-      </header>
+        </header>
 
-      {/* Main Feed Canvas */}
-      <div className="relative flex min-h-0 flex-1 items-center justify-center gap-6 px-2 py-2 sm:px-4 sm:py-3 lg:px-8">
-        {/* Video Column + Right Action Rail */}
-        <div className="flex h-full w-full max-w-[520px] items-center justify-center gap-2 sm:gap-3">
-          {/* Vertical Scroll-Snap Feed Container + Top-Left Floating Red Envelope Ring (Clon Imagen 2) */}
-          <div className="relative h-full min-w-0 flex-1 overflow-hidden rounded-2xl bg-black">
-            {/* Top-left floating dark circular reward ring widget */}
-            {activeVideo && (
-              <div className="pointer-events-none absolute left-3 top-3 z-20 flex flex-col items-center sm:left-3.5 sm:top-3.5">
+        {/* Top-left floating dark circular reward ring widget */}
+        {activeVideo && (
+          <div className="pointer-events-none absolute left-3 top-[max(6.25rem,calc(env(safe-area-inset-top,0px)+5.5rem))] z-20 flex flex-col items-center lg:left-5 lg:top-20">
                 <button
                   type="button"
                   onClick={() => {
@@ -804,7 +796,7 @@ export function ShortsFeed({
 
             <div
               ref={scrollRef}
-              className="no-scrollbar h-full w-full snap-y snap-mandatory overflow-y-scroll rounded-2xl bg-black"
+              className="no-scrollbar h-full w-full snap-y snap-mandatory overflow-y-scroll bg-black"
             >
             {loading && videos.length === 0 ? (
               <div className="flex h-full w-full flex-col items-center justify-center gap-3 p-6 text-center">
@@ -859,14 +851,14 @@ export function ShortsFeed({
                     data-index={index}
                     className="flex h-full w-full shrink-0 snap-start snap-always flex-col bg-black"
                   >
-                    {/* Pure YouTube iframe slot (ZERO overlays obstructing player controls) */}
-                    <div className="relative min-h-0 flex-1 overflow-hidden bg-black">
+                    {/* Full-bleed YouTube iframe slot scaled cleanly to hide YouTube duplicate chrome */}
+                    <div className="relative h-full w-full overflow-hidden bg-black">
                       {isActive && embedUrl ? (
                         <iframe
                           key={video.videoId}
                           src={embedUrl}
                           title={video.title}
-                          className="h-full w-full border-0"
+                          className="h-full w-full scale-[1.18] border-0"
                           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                           allowFullScreen
                           referrerPolicy="strict-origin-when-cross-origin"
@@ -882,7 +874,7 @@ export function ShortsFeed({
                           <img
                             src={video.thumbnail}
                             alt={video.title}
-                            className="h-full w-full object-cover opacity-80"
+                            className="h-full w-full object-cover opacity-85"
                             loading="eager"
                             decoding="async"
                           />
@@ -893,23 +885,23 @@ export function ShortsFeed({
                           </div>
                         </button>
                       )}
-                    </div>
 
-                    {/* Clean metadata bar STRICTLY BELOW the YouTube iframe */}
-                    <div className="shrink-0 border-t border-white/10 bg-[#0E1118] px-3.5 py-2.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <p className="truncate text-xs font-semibold text-white">
-                          {video.title}
+                      {/* Floating bottom title & channel scrim directly over the full-screen video */}
+                      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-black/85 via-black/45 to-transparent px-4 pb-5 pt-16 pr-20">
+                        <div className="flex items-center gap-2">
+                          <p className="line-clamp-2 text-sm font-extrabold leading-snug text-white drop-shadow">
+                            {video.title}
+                          </p>
+                          {video.featured && (
+                            <span className="shrink-0 rounded-full bg-rose-600/90 px-2 py-0.5 text-[9px] font-extrabold uppercase text-white">
+                              Destacado
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-1 truncate text-xs font-medium text-white/80 drop-shadow">
+                          @{video.channelTitle} · #{activeCategoryDef.label}
                         </p>
-                        {video.featured && (
-                          <span className="shrink-0 rounded bg-rose-600/20 px-1.5 py-0.5 text-[10px] font-bold uppercase text-rose-400">
-                            Destacado
-                          </span>
-                        )}
                       </div>
-                      <p className="mt-0.5 truncate text-[11px] text-slate-400">
-                        @{video.channelTitle} · #{activeCategoryDef.label}
-                      </p>
                     </div>
                   </div>
                 );
@@ -923,69 +915,81 @@ export function ShortsFeed({
               </div>
             )}
             </div>
-          </div>
 
-          {/* Right Action Rail (outside video frame, policy-safe & mobile friendly) */}
-          <div className="flex w-14 shrink-0 flex-col items-center justify-end gap-4 pb-3 sm:w-16">
-            {/* Like Button */}
+        {/* Floating Right Action Rail OVER the full-screen video */}
+        <div className="pointer-events-none absolute bottom-16 right-3 z-20 flex flex-col items-center gap-4 lg:bottom-10 lg:right-5">
+          {/* Quick Bono button */}
+          <button
+            type="button"
+            onClick={onGoEarn}
+            aria-label="Ir a Ganar y Bonos"
+            className="pointer-events-auto flex flex-col items-center gap-1 text-white transition-transform active:scale-95"
+          >
+            <span className="flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-rose-500 to-amber-500 text-white shadow-lg ring-1 ring-white/25">
+              <Gift className="h-5 w-5" />
+            </span>
+            <span className="text-[10px] font-bold drop-shadow">Bonos</span>
+          </button>
+
+          {/* Like Button */}
+          <button
+            type="button"
+            onClick={handleToggleLike}
+            disabled={!activeVideo}
+            aria-label={isActiveLiked ? 'Quitar me gusta' : 'Me gusta'}
+            className="pointer-events-auto flex flex-col items-center gap-1 text-white transition-transform active:scale-95 disabled:opacity-40"
+          >
+            <span
+              className={`flex h-11 w-11 items-center justify-center rounded-full bg-black/50 ring-1 ring-white/20 backdrop-blur-md transition-colors ${
+                isActiveLiked ? 'text-rose-500' : 'text-white hover:bg-black/70'
+              }`}
+            >
+              <Heart className={`h-5 w-5 ${isActiveLiked ? 'fill-rose-500' : ''}`} />
+            </span>
+            <span className="text-[10px] font-bold drop-shadow">
+              {isActiveLiked ? 'Te gusta' : 'Like'}
+            </span>
+          </button>
+
+          {/* Share Referral Button */}
+          <button
+            type="button"
+            onClick={() => void handleShareReferral()}
+            aria-label="Compartir enlace de referido"
+            className="pointer-events-auto flex flex-col items-center gap-1 text-white transition-transform active:scale-95"
+          >
+            <span className="flex h-11 w-11 items-center justify-center rounded-full bg-black/50 text-white ring-1 ring-white/20 backdrop-blur-md transition-colors hover:bg-black/70">
+              <Share2 className="h-5 w-5" />
+            </span>
+            <span className="text-[10px] font-bold drop-shadow">Compartir</span>
+          </button>
+
+          {/* Desktop Prev / Next Controls */}
+          <div className="pointer-events-auto hidden flex-col gap-1.5 pt-1 sm:flex">
             <button
               type="button"
-              onClick={handleToggleLike}
-              disabled={!activeVideo}
-              aria-label={isActiveLiked ? 'Quitar me gusta' : 'Me gusta'}
-              className="flex flex-col items-center gap-1 text-slate-200 transition-transform active:scale-95 disabled:opacity-40"
+              onClick={() => scrollToIndex(activeIndex - 1)}
+              disabled={activeIndex <= 0}
+              aria-label="Short anterior"
+              className="flex h-10 w-10 items-center justify-center rounded-full bg-black/50 text-white ring-1 ring-white/20 backdrop-blur-md hover:bg-black/70 disabled:opacity-30"
             >
-              <span
-                className={`flex h-11 w-11 items-center justify-center rounded-full bg-[#131720] ring-1 ring-white/10 transition-colors ${
-                  isActiveLiked ? 'text-rose-500' : 'text-white hover:bg-[#1E2433]'
-                }`}
-              >
-                <Heart className={`h-5 w-5 ${isActiveLiked ? 'fill-rose-500' : ''}`} />
-              </span>
-              <span className="text-[10px] font-semibold text-slate-400">
-                {isActiveLiked ? 'Te gusta' : 'Like'}
-              </span>
+              <ChevronUp className="h-5 w-5" />
             </button>
-
-            {/* Share Referral Button */}
             <button
               type="button"
-              onClick={() => void handleShareReferral()}
-              aria-label="Compartir enlace de referido"
-              className="flex flex-col items-center gap-1 text-slate-200 transition-transform active:scale-95"
+              onClick={() => scrollToIndex(activeIndex + 1)}
+              disabled={activeIndex >= videos.length - 1}
+              aria-label="Siguiente Short"
+              className="flex h-10 w-10 items-center justify-center rounded-full bg-black/50 text-white ring-1 ring-white/20 backdrop-blur-md hover:bg-black/70 disabled:opacity-30"
             >
-              <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[#131720] text-white ring-1 ring-white/10 transition-colors hover:bg-[#1E2433]">
-                <Share2 className="h-5 w-5" />
-              </span>
-              <span className="text-[10px] font-semibold text-slate-400">Compartir</span>
+              <ChevronDown className="h-5 w-5" />
             </button>
-
-            {/* Desktop Prev / Next Controls */}
-            <div className="hidden flex-col gap-1.5 pt-2 sm:flex">
-              <button
-                type="button"
-                onClick={() => scrollToIndex(activeIndex - 1)}
-                disabled={activeIndex <= 0}
-                aria-label="Short anterior"
-                className="flex h-10 w-10 items-center justify-center rounded-full bg-[#131720] text-slate-200 ring-1 ring-white/10 hover:bg-[#1E2433] disabled:opacity-30"
-              >
-                <ChevronUp className="h-5 w-5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => scrollToIndex(activeIndex + 1)}
-                disabled={activeIndex >= videos.length - 1}
-                aria-label="Siguiente Short"
-                className="flex h-10 w-10 items-center justify-center rounded-full bg-[#131720] text-slate-200 ring-1 ring-white/10 hover:bg-[#1E2433] disabled:opacity-30"
-              >
-                <ChevronDown className="h-5 w-5" />
-              </button>
-            </div>
           </div>
         </div>
+      </div>
 
-        {/* Desktop Companion Panel (Wallet + Sponsored/Banner slot OUTSIDE the video player) */}
-        <aside className="hidden h-full w-80 shrink-0 flex-col gap-4 overflow-y-auto py-1 xl:flex">
+      {/* Desktop Companion Panel (outside the full-screen video area) */}
+      <aside className="hidden h-full w-80 shrink-0 flex-col gap-4 overflow-y-auto border-l border-white/10 bg-[#0B0D12] p-4 xl:flex">
           {/* Live Balance Card */}
           <div className="rounded-2xl border border-white/10 bg-[#131720] p-5">
             <p className="text-xs font-semibold text-slate-400">Tu saldo en tiempo real</p>
@@ -1100,7 +1104,6 @@ export function ShortsFeed({
             )}
           </div>
         </aside>
-      </div>
 
       {/* Activity & Withdrawals Slide-up Drawer */}
       {activityOpen && (
@@ -1205,8 +1208,8 @@ export function ShortsFeed({
           </div>
         </div>
       )}
-      {/* Floating Bonus Multiplier Card (shown when 12s Short ring completes) */}
-      {bonusVideo && (
+      {/* Floating Bonus Multiplier Card (shown when Short ring completes) */}
+      {bonusVideo && !x2AdModalOpen && (
         <div
           className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 px-4 pt-[max(1rem,env(safe-area-inset-top,0px))] pb-[max(1rem,env(safe-area-inset-bottom,0px))] backdrop-blur-sm sm:items-center"
           role="dialog"
@@ -1234,76 +1237,56 @@ export function ShortsFeed({
 
             <p className="mt-2 truncate text-xs text-slate-400">{bonusVideo.title}</p>
 
-            {x2SecondsLeft !== null ? (
-              <div className="mt-4 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 text-center">
-                <p className="text-xs font-semibold text-amber-300">
-                  Verificando patrocinador para bono x2
-                </p>
-                <p className="mt-1 font-mono text-3xl font-extrabold tabular-nums text-white">
-                  {claiming ? '✓' : `${x2SecondsLeft}s`}
-                </p>
-                <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-white/10">
-                  <div
-                    className="h-full rounded-full bg-amber-400 transition-all duration-1000 ease-linear"
-                    style={{
-                      width: `${Math.min(
-                        100,
-                        ((X2_VERIFY_SECONDS - x2SecondsLeft) / X2_VERIFY_SECONDS) * 100
-                      )}%`,
-                    }}
-                  />
-                </div>
-                <p className="mt-2 text-[11px] text-slate-300">
-                  {claiming
-                    ? `Acreditando +${formatPoints(SHORT_REWARD_POINTS * 2)} puntos...`
-                    : `Al llegar a 0s recibirás automáticamente +${formatPoints(SHORT_REWARD_POINTS * 2)} pts.`}
-                </p>
-              </div>
-            ) : (
-              <div className="mt-4 space-y-2.5">
-                <a
-                  href={SPONSORED_DIRECT_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    openExternalUrl(SPONSORED_DIRECT_URL);
-                    handleStartX2Bonus();
-                  }}
-                  className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 px-4 text-sm font-extrabold text-slate-950 shadow-lg transition-transform hover:brightness-110 active:scale-[0.98]"
-                >
-                  <Sparkles className="h-4 w-4" />
-                  {`¡Multiplicar x2 (+${formatPoints(SHORT_REWARD_POINTS * 2)} pts)!`}
-                </a>
+            <div className="mt-4 space-y-2.5">
+              <button
+                type="button"
+                onClick={handleStartX2Bonus}
+                disabled={claiming}
+                className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 px-4 text-sm font-extrabold text-slate-950 shadow-lg transition-transform hover:brightness-110 active:scale-[0.98] disabled:opacity-60"
+              >
+                <Sparkles className="h-4 w-4" />
+                {`¡Multiplicar x2 (+${formatPoints(SHORT_REWARD_POINTS * 2)} pts)!`}
+              </button>
 
-                <button
-                  type="button"
-                  onClick={handleOpenX4Chest}
-                  className="flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-600/20 px-4 text-sm font-bold text-emerald-300 transition-colors hover:bg-emerald-600/30"
-                >
-                  {`¡Cofre x4 (+${formatPoints(SHORT_REWARD_POINTS * 4)} pts)!`}
-                </button>
+              <button
+                type="button"
+                onClick={handleOpenX4Chest}
+                className="flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-600/20 px-4 text-sm font-bold text-emerald-300 transition-colors hover:bg-emerald-600/30"
+              >
+                {`¡Cofre x4 (+${formatPoints(SHORT_REWARD_POINTS * 4)} pts)!`}
+              </button>
 
-                <button
-                  type="button"
-                  disabled={claiming}
-                  onClick={() => void handleClaimBaseReward()}
-                  className="flex h-11 w-full items-center justify-center rounded-xl border border-white/15 bg-white/5 px-4 text-xs font-semibold text-slate-200 transition-colors hover:bg-white/10 disabled:opacity-60"
-                >
-                  {claiming
-                    ? 'Acreditando...'
-                    : `Reclamar +${formatPoints(SHORT_REWARD_POINTS)} pts`}
-                </button>
+              <button
+                type="button"
+                disabled={claiming}
+                onClick={() => void handleClaimBaseReward()}
+                className="flex h-11 w-full items-center justify-center rounded-xl border border-white/15 bg-white/5 px-4 text-xs font-semibold text-slate-200 transition-colors hover:bg-white/10 disabled:opacity-60"
+              >
+                {claiming
+                  ? 'Acreditando...'
+                  : `Reclamar +${formatPoints(SHORT_REWARD_POINTS)} pts`}
+              </button>
 
-                <p className="pt-1 text-center text-[10px] leading-snug text-slate-400">
-                  El multiplicador x2 abre el enlace patrocinado (verificación de 10s). El Cofre x4
-                  te lleva al Muro de Ofertas.
-                </p>
-              </div>
-            )}
+              <p className="pt-1 text-center text-[10px] leading-snug text-slate-400">
+                El multiplicador x2 abre el anuncio integrado aquí mismo (10s). El Cofre x4 te
+                lleva al Muro de Ofertas.
+              </p>
+            </div>
           </div>
         </div>
       )}
+
+      {/* In-App Sponsored Ad Modal (Monetag x2 without leaving VibeRush) */}
+      <InAppAdModal
+        open={Boolean(bonusVideo) && x2AdModalOpen}
+        url={SPONSORED_DIRECT_URL}
+        title="¡Multiplicar recompensa x2!"
+        rewardText={`+${formatPoints(SHORT_REWARD_POINTS * 2)} pts`}
+        durationSeconds={X2_VERIFY_SECONDS}
+        submitting={claiming}
+        onCancel={handleCancelX2Modal}
+        onClaim={handleClaimX2FromModal}
+      />
     </div>
   );
 }
