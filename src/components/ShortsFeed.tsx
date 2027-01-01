@@ -41,7 +41,7 @@ import {
 const LIKES_STORAGE_KEY = 'vr_short_likes';
 const RING_RADIUS = 27;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
-const X2_VERIFY_SECONDS = 10;
+const X2_VERIFY_SECONDS = 15;
 
 const COIN_BURST_VECTORS = [
   { dx: '-28px', dy: '-38px', delay: '0ms' },
@@ -1366,7 +1366,7 @@ export function ShortsFeed({
               </button>
 
               <p className="pt-1 text-center text-[10px] leading-snug text-slate-400">
-                El multiplicador x2 abre el anuncio integrado aquí mismo (10s). El Cofre x4 te
+                El multiplicador x2 abre el anuncio integrado aquí mismo (15s). El Cofre x4 te
                 lleva al Muro de Ofertas.
               </p>
             </div>
@@ -1379,7 +1379,7 @@ export function ShortsFeed({
         open={Boolean(bonusVideo) && x2AdModalOpen}
         url={x2AdUrl}
         title="¡Multiplicar recompensa x2!"
-        rewardText={`+${formatPoints(SHORT_REWARD_POINTS * 2)} pts`}
+        rewardText={`+${(SHORT_REWARD_POINTS * 2).toLocaleString('en-US')} monedas`}
         durationSeconds={X2_VERIFY_SECONDS}
         submitting={claiming}
         onCancel={handleCancelX2Modal}

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Check, ExternalLink, Sparkles, X } from 'lucide-react';
+import { Check, ExternalLink, Pause, Sparkles } from 'lucide-react';
 import { safeHttpUrl } from '../lib/supabase';
 import { openExternalUrl } from '../lib/external';
 
@@ -10,7 +10,7 @@ export interface InAppAdModalProps {
   rewardText: string;
   durationSeconds?: number;
   submitting?: boolean;
-  onCancel: () => void;
+  onCancel?: () => void;
   onClaim: () => Promise<void> | void;
 }
 
@@ -19,41 +19,74 @@ export function InAppAdModal({
   url,
   title,
   rewardText,
-  durationSeconds = 10,
+  durationSeconds = 15,
   submitting = false,
-  onCancel,
   onClaim,
 }: InAppAdModalProps) {
   const [secondsLeft, setSecondsLeft] = useState(durationSeconds);
+  const [isHidden, setIsHidden] = useState<boolean>(() =>
+    typeof document !== 'undefined' ? document.hidden : false
+  );
   const safeUrl = safeHttpUrl(url);
 
+  // Reset timer cleanly whenever the modal opens
   useEffect(() => {
     if (!open) return;
     setSecondsLeft(durationSeconds);
+    setIsHidden(document.hidden);
   }, [open, durationSeconds, url]);
 
+  // Suppress floating AdCash overlays while this rewarded ad modal is open
   useEffect(() => {
-    if (!open || secondsLeft <= 0) return;
-    const timer = window.setTimeout(() => {
-      setSecondsLeft((s) => Math.max(0, s - 1));
-    }, 1000);
-    return () => window.clearTimeout(timer);
-  }, [open, secondsLeft]);
+    if (!open) return;
+    document.body.classList.add('vr-ad-modal-open');
+    return () => {
+      document.body.classList.remove('vr-ad-modal-open');
+    };
+  }, [open]);
 
-  // Allow Android hardware back button to close cleanly when not submitting
+  // Track tab/app visibility so the timer strictly pauses when minimized or switched away
+  useEffect(() => {
+    if (!open) return;
+    const handleVisibility = () => {
+      setIsHidden(document.hidden);
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [open]);
+
+  // Real 1-second countdown that pauses automatically while document.hidden is true
+  useEffect(() => {
+    if (!open || isHidden || secondsLeft <= 0) return;
+    const timer = window.setInterval(() => {
+      if (document.hidden) return;
+      setSecondsLeft((prev) => {
+        if (prev <= 1) {
+          window.clearInterval(timer);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [open, isHidden, secondsLeft]);
+
+  // Strictly block Android hardware back button while the ad countdown is running
   useEffect(() => {
     if (!open) return;
     const handleBack = (e: Event) => {
       e.preventDefault();
-      if (!submitting) onCancel();
     };
     window.addEventListener('vr:android-back', handleBack);
     return () => window.removeEventListener('vr:android-back', handleBack);
-  }, [open, submitting, onCancel]);
+  }, [open]);
 
   if (!open) return null;
 
   const ready = secondsLeft <= 0;
+  const formattedSeconds = `${String(Math.max(0, secondsLeft)).padStart(2, '0')}s`;
   const progressPct = Math.min(
     100,
     ((durationSeconds - secondsLeft) / Math.max(1, durationSeconds)) * 100
@@ -61,13 +94,13 @@ export function InAppAdModal({
 
   return (
     <div
-      className="fixed inset-0 z-[70] flex max-w-full items-center justify-center overflow-x-hidden bg-black/85 px-2 pt-[max(0.75rem,env(safe-area-inset-top,0px))] pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] backdrop-blur-sm sm:p-4"
+      className="fixed inset-0 z-[70] flex max-w-full items-center justify-center overflow-x-hidden bg-black/90 px-2 pt-[max(0.75rem,env(safe-area-inset-top,0px))] pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] backdrop-blur-sm sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label={title}
     >
       <div className="animate-slide-up flex h-full max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-3xl border border-white/15 bg-[#0F131C] text-white shadow-2xl">
-        {/* Top bar: sponsor badge + countdown + safe close */}
+        {/* Top bar: sponsor badge + mandatory countdown (NO close X button during countdown) */}
         <header className="flex shrink-0 items-center justify-between gap-2 border-b border-white/10 bg-[#131720] px-4 py-3">
           <div className="flex min-w-0 items-center gap-2">
             <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-amber-500/20 text-amber-300">
@@ -76,7 +109,11 @@ export function InAppAdModal({
             <div className="min-w-0">
               <p className="truncate text-xs font-extrabold text-white">{title}</p>
               <p className="truncate text-[10px] font-medium text-slate-400">
-                Anuncio integrado · {rewardText}
+                {ready
+                  ? `Tiempo completado · ${rewardText}`
+                  : isHidden
+                    ? 'Temporizador pausado · vuelve aquí'
+                    : `Anuncio obligatorio · ${rewardText}`}
               </p>
             </div>
           </div>
@@ -94,23 +131,28 @@ export function InAppAdModal({
               </button>
             )}
             <span
-              className={`flex h-8 min-w-[44px] items-center justify-center rounded-full px-2.5 font-mono text-xs font-extrabold tabular-nums ${
+              className={`flex h-8 min-w-[52px] items-center justify-center gap-1 rounded-full px-2.5 font-mono text-xs font-extrabold tabular-nums ${
                 ready
                   ? 'bg-emerald-500/20 text-emerald-300'
-                  : 'bg-amber-500/20 text-amber-300'
+                  : isHidden
+                    ? 'bg-slate-600/40 text-slate-200'
+                    : 'bg-amber-500/20 text-amber-300'
               }`}
             >
-              {ready ? <Check className="h-4 w-4" /> : `${secondsLeft}s`}
+              {ready ? (
+                <>
+                  <Check className="h-3.5 w-3.5" />
+                  00s
+                </>
+              ) : isHidden ? (
+                <>
+                  <Pause className="h-3 w-3" />
+                  {formattedSeconds}
+                </>
+              ) : (
+                formattedSeconds
+              )}
             </span>
-            <button
-              type="button"
-              onClick={onCancel}
-              disabled={submitting}
-              aria-label="Cerrar anuncio"
-              className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10 text-slate-200 hover:bg-white/20 disabled:opacity-40"
-            >
-              <X className="h-4 w-4" />
-            </button>
           </div>
         </header>
 
@@ -118,7 +160,11 @@ export function InAppAdModal({
         <div className="h-1 w-full shrink-0 bg-white/10">
           <div
             className={`h-full transition-all duration-1000 ease-linear ${
-              ready ? 'bg-emerald-400' : 'bg-gradient-to-r from-amber-400 to-rose-500'
+              ready
+                ? 'bg-emerald-400'
+                : isHidden
+                  ? 'bg-slate-400'
+                  : 'bg-gradient-to-r from-amber-400 to-rose-500'
             }`}
             style={{ width: `${progressPct}%` }}
           />
@@ -134,12 +180,14 @@ export function InAppAdModal({
               Vibe<span className="text-rose-500">Rush</span> Sponsor
             </p>
             <p className="mt-2 font-mono text-4xl font-black tabular-nums text-amber-300">
-              {ready ? '¡Listo!' : `${secondsLeft}s`}
+              {ready ? '00s' : formattedSeconds}
             </p>
             <p className="mt-2 max-w-xs text-xs leading-relaxed text-slate-400">
               {ready
-                ? `Ya puedes cerrar y reclamar ${rewardText}.`
-                : `Mantén esta pantalla abierta ${secondsLeft}s para desbloquear ${rewardText}.`}
+                ? `¡Listo! Pulsa el botón verde abajo para reclamar ${rewardText}.`
+                : isHidden
+                  ? 'Temporizador pausado mientras saliste de la pantalla.'
+                  : `Mantén esta pantalla visible ${formattedSeconds} para desbloquear ${rewardText}.`}
             </p>
           </div>
 
@@ -154,7 +202,7 @@ export function InAppAdModal({
           )}
         </div>
 
-        {/* Footer CTA */}
+        {/* Footer CTA: Claim button appears ONLY when countdown hits exact 00s */}
         <footer className="shrink-0 border-t border-white/10 bg-[#131720] px-4 py-3">
           {ready ? (
             <button
@@ -163,16 +211,19 @@ export function InAppAdModal({
               onClick={() => void onClaim()}
               className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-emerald-500 to-teal-500 px-5 text-sm font-extrabold text-white shadow-lg shadow-emerald-500/25 transition-transform hover:brightness-105 active:scale-[0.98] disabled:opacity-60"
             >
-              {submitting ? 'Acreditando...' : `✕ Cerrar y reclamar ${rewardText}`}
+              {submitting ? 'Acreditando...' : `✓ Reclamar ${rewardText}`}
             </button>
           ) : (
-            <button
-              type="button"
-              disabled
-              className="flex h-12 w-full cursor-not-allowed items-center justify-center rounded-full bg-white/10 px-5 font-mono text-xs font-bold tabular-nums text-slate-300"
-            >
-              {`Espera ${secondsLeft}s para reclamar ${rewardText}`}
-            </button>
+            <div className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-white/10 px-5 font-mono text-xs font-bold tabular-nums text-slate-300">
+              {isHidden ? (
+                <>
+                  <Pause className="h-3.5 w-3.5 text-amber-300" />
+                  <span>{`Pausado (${formattedSeconds} restantes)`}</span>
+                </>
+              ) : (
+                <span>{`Espera ${formattedSeconds} para reclamar ${rewardText}`}</span>
+              )}
+            </div>
           )}
         </footer>
       </div>

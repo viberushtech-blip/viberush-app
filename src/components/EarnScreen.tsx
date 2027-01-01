@@ -1016,7 +1016,7 @@ export function EarnScreen({
             <Play className="h-4 w-4" />
             {busyKey === 'anuncio'
               ? 'Acreditando...'
-              : `Ver anuncio 10s (+${formatPoints(AD_REWARD_POINTS)} monedas)`}
+              : `Ver anuncio 15s (+${formatPoints(AD_REWARD_POINTS)} monedas)`}
           </button>
         </section>
       </div>
@@ -1243,8 +1243,8 @@ export function EarnScreen({
         open={Boolean(inAppAd)}
         url={inAppAd?.url ?? ''}
         title={inAppAd?.title ?? 'Anuncio patrocinado'}
-        rewardText={inAppAd?.rewardText ?? `+${AD_REWARD_POINTS} pts`}
-        durationSeconds={10}
+        rewardText={inAppAd?.rewardText ?? `+${formatPoints(AD_REWARD_POINTS)} monedas`}
+        durationSeconds={15}
         submitting={adCrediting}
         onCancel={handleCancelInAppAd}
         onClaim={handleClaimInAppAd}

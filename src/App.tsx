@@ -194,6 +194,16 @@ export default function App() {
     backStateRef.current = { tab, legalDoc, bonusModalOpen };
   }, [tab, legalDoc, bonusModalOpen]);
 
+  // Toggle body classes so CSS hides AdCash floating overlays on Videos tab or over modals
+  useEffect(() => {
+    document.body.classList.toggle('vr-videos-active', tab === 'inicio');
+    document.body.classList.toggle('vr-modal-open', Boolean(legalDoc || bonusModalOpen));
+    return () => {
+      document.body.classList.remove('vr-videos-active');
+      document.body.classList.remove('vr-modal-open');
+    };
+  }, [tab, legalDoc, bonusModalOpen]);
+
   // Smart Android hardware back button + Chrome Custom Tabs OAuth deep-link return handler
   useEffect(() => {
     const handleBackAction = (): boolean => {
