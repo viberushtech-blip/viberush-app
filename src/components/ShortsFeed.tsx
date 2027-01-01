@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { CoinIcon } from './RewardArtwork';
+import { SponsoredAdPlayerModal } from './SponsoredAdPlayerModal';
 import { playNativeRewardedAd } from '../lib/ads';
 import { buildYouTubeEmbedUrl, fetchYouTubeShorts, getYouTubeThumbnail } from '../lib/youtube';
 import {
@@ -168,7 +169,7 @@ interface ShortsFeedProps {
   onGoOfferwall: () => void;
   onGoRanking: () => void;
   onGoWithdraw: () => void;
-  onClaimShortReward: (videoId: string, title: string, multiplier?: 1 | 2) => Promise<boolean>;
+  onClaimShortReward: (videoId: string, title: string, multiplier?: 1 | 2 | 4) => Promise<boolean>;
   onToast: (msg: string) => void;
 }
 
@@ -180,7 +181,6 @@ export function ShortsFeed({
   withdrawals,
   adsWatchedToday,
   onGoEarn,
-  onGoOfferwall,
   onGoRanking,
   onGoWithdraw,
   onClaimShortReward,
@@ -200,6 +200,11 @@ export function ShortsFeed({
   const [claiming, setClaiming] = useState(false);
   const [bonusVideo, setBonusVideo] = useState<{ videoId: string; title: string } | null>(null);
   const [adPlaying, setAdPlaying] = useState(false);
+  const [fallbackAd, setFallbackAd] = useState<{
+    videoId: string;
+    title: string;
+    multiplier: 2 | 4;
+  } | null>(null);
   const [endedVideoId, setEndedVideoId] = useState<string | null>(null);
   const [iframeReloadCount, setIframeReloadCount] = useState<Record<string, number>>({});
   const [coinBurst, setCoinBurst] = useState<{ id: number; points: number } | null>(null);
@@ -497,11 +502,45 @@ export function ShortsFeed({
     setClaiming(false);
   };
 
-  const handleStartX2Bonus = (overrideVid?: unknown, overrideTitle?: unknown) => {
+  const creditShortMultiplier = async (
+    targetVid: string,
+    targetTitle: string,
+    multiplier: 2 | 4
+  ): Promise<boolean> => {
+    const wasEnded = endedVideoId === targetVid;
+    setClaiming(true);
+    try {
+      const ok = await onClaimShortReward(targetVid, targetTitle, multiplier);
+      if (ok) {
+        setRewardedIds((prev) =>
+          prev.includes(targetVid) ? prev : [...prev, targetVid]
+        );
+        triggerCoinBurst(SHORT_REWARD_POINTS * multiplier);
+        setEndedVideoId(null);
+        setBonusVideo(null);
+        setFallbackAd(null);
+        setAdPlaying(false);
+        if (wasEnded && activeIndex < videos.length - 1) {
+          window.setTimeout(() => scrollToIndex(activeIndex + 1), 350);
+        }
+      }
+      return ok;
+    } finally {
+      setClaiming(false);
+    }
+  };
+
+  const startShortBonusAd = (
+    multiplier: 2 | 4,
+    overrideVid?: unknown,
+    overrideTitle?: unknown
+  ) => {
     const targetVid =
       typeof overrideVid === 'string' && overrideVid ? overrideVid : bonusVideo?.videoId;
     const targetTitle =
-      typeof overrideTitle === 'string' && overrideTitle ? overrideTitle : bonusVideo?.title || 'YouTube Short';
+      typeof overrideTitle === 'string' && overrideTitle
+        ? overrideTitle
+        : bonusVideo?.title || 'YouTube Short';
     if (!targetVid || claiming || adPlaying) return;
     if (typeof overrideVid === 'string' && typeof overrideTitle === 'string') {
       setBonusVideo({ videoId: targetVid, title: targetTitle });
@@ -511,48 +550,25 @@ export function ShortsFeed({
     playNativeRewardedAd({
       onRewarded: async () => {
         setAdPlaying(false);
-        const wasEnded = endedVideoId === targetVid;
-        setClaiming(true);
-        try {
-          const ok = await onClaimShortReward(targetVid, targetTitle, 2);
-          if (ok) {
-            setRewardedIds((prev) =>
-              prev.includes(targetVid) ? prev : [...prev, targetVid]
-            );
-            triggerCoinBurst(SHORT_REWARD_POINTS * 2);
-            setEndedVideoId(null);
-            setBonusVideo(null);
-            if (wasEnded && activeIndex < videos.length - 1) {
-              window.setTimeout(() => scrollToIndex(activeIndex + 1), 350);
-            }
-          }
-        } finally {
-          setClaiming(false);
-        }
+        await creditShortMultiplier(targetVid, targetTitle, multiplier);
       },
-      onUnavailable: (message) => {
-        setAdPlaying(false);
-        onToast(message);
+      onUnavailable: () => {
+        // Never show a white "no ads" notice or open Chrome — open internal 10s Adsterra player
+        setFallbackAd({
+          videoId: targetVid,
+          title: targetTitle,
+          multiplier,
+        });
       },
     });
   };
 
-  const handleOpenX4Chest = () => {
-    if (claiming || adPlaying) return;
-    pauseActiveVideo();
-    setAdPlaying(true);
-    playNativeRewardedAd({
-      onRewarded: () => {
-        setAdPlaying(false);
-        setBonusVideo(null);
-        setEndedVideoId(null);
-        onGoOfferwall();
-      },
-      onUnavailable: (message) => {
-        setAdPlaying(false);
-        onToast(message);
-      },
-    });
+  const handleStartX2Bonus = (overrideVid?: unknown, overrideTitle?: unknown) => {
+    startShortBonusAd(2, overrideVid, overrideTitle);
+  };
+
+  const handleOpenX4Chest = (overrideVid?: unknown, overrideTitle?: unknown) => {
+    startShortBonusAd(4, overrideVid, overrideTitle);
   };
 
   const handleDismissBonus = () => {
@@ -967,6 +983,17 @@ export function ShortsFeed({
 
                               <button
                                 type="button"
+                                onClick={() => handleOpenX4Chest(video.videoId, video.title)}
+                                disabled={claiming || adPlaying}
+                                className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl border border-emerald-500/40 bg-emerald-600/20 px-4 text-sm font-bold text-emerald-300 transition-colors hover:bg-emerald-600/30 disabled:opacity-50"
+                              >
+                                {adPlaying
+                                  ? 'Cargando video...'
+                                  : `¡Cofre x4 (+${formatPoints(SHORT_REWARD_POINTS * 4)} monedas)!`}
+                              </button>
+
+                              <button
+                                type="button"
                                 onClick={() => void handleClaimBaseReward(video.videoId, video.title)}
                                 disabled={claiming}
                                 className="flex h-11 w-full items-center justify-center gap-2 rounded-2xl border border-white/20 bg-white/10 font-bold text-white transition-colors hover:bg-white/20 disabled:opacity-50"
@@ -1366,7 +1393,7 @@ export function ShortsFeed({
 
               <button
                 type="button"
-                onClick={handleOpenX4Chest}
+                onClick={() => handleOpenX4Chest()}
                 disabled={claiming || adPlaying}
                 className="flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-600/20 px-4 text-sm font-bold text-emerald-300 transition-colors hover:bg-emerald-600/30 disabled:opacity-60"
               >
@@ -1387,12 +1414,31 @@ export function ShortsFeed({
               </button>
 
               <p className="pt-1 text-center text-[10px] leading-snug text-slate-400">
-                Los botones x2 y x4 reproducen un video nativo dentro de la app sin salir a Chrome.
+                Los anuncios x2 y x4 se reproducen siempre dentro de VibeRush sin salir a Chrome.
               </p>
             </div>
           </div>
         </div>
       )}
+
+      <SponsoredAdPlayerModal
+        open={Boolean(fallbackAd)}
+        title={
+          fallbackAd?.multiplier === 4
+            ? 'Anuncio Patrocinado — Recompensa x4'
+            : 'Anuncio Patrocinado — Recompensa x2'
+        }
+        rewardLabel={`+${formatPoints(SHORT_REWARD_POINTS * (fallbackAd?.multiplier ?? 2))} monedas`}
+        durationSeconds={10}
+        onComplete={async () => {
+          if (!fallbackAd) return false;
+          return creditShortMultiplier(
+            fallbackAd.videoId,
+            fallbackAd.title,
+            fallbackAd.multiplier
+          );
+        }}
+      />
     </div>
   );
 }

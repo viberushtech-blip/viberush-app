@@ -1,7 +1,4 @@
-export const NO_VIDEO_AD_MESSAGE =
-  'No hay anuncios de video disponibles en este momento, intenta en unos segundos';
-
-const NATIVE_VIDEO_TIMEOUT_MS = 10000;
+const NATIVE_VIDEO_TIMEOUT_MS = 3500;
 
 interface AndroidAdsBridge {
   showRewardedAd?: () => void;
@@ -63,11 +60,13 @@ export function cleanupAdCash(): void {
  * NEVER opens Chrome, Browser.open, window.open, or any external website.
  * Immediately pauses background YouTube Shorts and notifies onRewarded only when
  * the native SDK emits `nativeVideoRewarded` (or legacy `unityAdRewarded`).
+ * Calls onUnavailable promptly when native inventory is missing or on web so the
+ * caller can open the clean 10s in-app Adsterra sponsored player.
  */
 export function playNativeRewardedAd(options: {
   onStarted?: () => void;
   onRewarded: () => void | Promise<void>;
-  onUnavailable: (message: string) => void;
+  onUnavailable: () => void;
 }): () => void {
   cleanupAdCash();
   if (typeof window !== 'undefined') {
@@ -76,7 +75,7 @@ export function playNativeRewardedAd(options: {
 
   const bridge = getAndroidAdsBridge();
   if (!bridge || typeof bridge.showRewardedAd !== 'function') {
-    options.onUnavailable(NO_VIDEO_AD_MESSAGE);
+    options.onUnavailable();
     return () => {};
   }
 
@@ -111,7 +110,7 @@ export function playNativeRewardedAd(options: {
     if (handled) return;
     handled = true;
     cleanup();
-    options.onUnavailable(NO_VIDEO_AD_MESSAGE);
+    options.onUnavailable();
   };
 
   const timer = window.setTimeout(() => {

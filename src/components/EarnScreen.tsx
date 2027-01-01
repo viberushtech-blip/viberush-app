@@ -25,6 +25,7 @@ import {
   TreasureChestSvg,
 } from './RewardArtwork';
 import { ProfileVerifyModal, SurveyModal } from './TaskSurveyModal';
+import { SponsoredAdPlayerModal } from './SponsoredAdPlayerModal';
 import { playNativeRewardedAd } from '../lib/ads';
 import { openExternalUrl } from '../lib/external';
 import { safeHttpUrl } from '../lib/supabase';
@@ -170,6 +171,11 @@ export function EarnScreen({
 
   // Active native fullscreen video ad guard (Start.io / Unity Ads — never opens Chrome)
   const [adPlaying, setAdPlaying] = useState(false);
+  const [fallbackAd, setFallbackAd] = useState<{
+    title: string;
+    rewardLabel: string;
+    onReward: () => Promise<boolean | void>;
+  } | null>(null);
   const adDisposeRef = useRef<(() => void) | null>(null);
   useEffect(() => {
     return () => {
@@ -253,7 +259,11 @@ export function EarnScreen({
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
-  const launchNativeAd = (onReward: () => Promise<boolean | void>) => {
+  const launchNativeAd = (
+    title: string,
+    rewardLabel: string,
+    onReward: () => Promise<boolean | void>
+  ) => {
     if (adPlaying) return;
     setAdPlaying(true);
     adDisposeRef.current?.();
@@ -266,10 +276,9 @@ export function EarnScreen({
           setAdPlaying(false);
         }
       },
-      onUnavailable: (message) => {
+      onUnavailable: () => {
         adDisposeRef.current = null;
-        setAdPlaying(false);
-        onToast(message);
+        setFallbackAd({ title, rewardLabel, onReward });
       },
     });
   };
@@ -279,12 +288,20 @@ export function EarnScreen({
       onToast('Tu cuenta está bloqueada');
       return;
     }
-    launchNativeAd(() => onCompleteAd());
+    launchNativeAd(
+      'Anuncio Patrocinado — Video',
+      `+${formatPoints(AD_REWARD_POINTS)} monedas`,
+      () => onCompleteAd()
+    );
   };
 
   const handleStartStreakX2 = () => {
     if (profile.bloqueado || streakClaimedToday) return;
-    launchNativeAd(() => onClaimStreak(2));
+    launchNativeAd(
+      'Anuncio Patrocinado — Bono Diario x2',
+      `+${formatPoints(STREAK_REWARDS[activeDayIndex] * 2)} monedas`,
+      () => onClaimStreak(2)
+    );
   };
 
   const handleStartSponsoredTaskModal = (task: Tarea) => {
@@ -292,8 +309,10 @@ export function EarnScreen({
       onToast('Tu cuenta está bloqueada');
       return;
     }
-    launchNativeAd(() =>
-      onCompleteTask(task.tarea_key, task.titulo, task.recompensa_puntos)
+    launchNativeAd(
+      `Anuncio Patrocinado — ${task.titulo}`,
+      `+${formatPoints(task.recompensa_puntos)} monedas`,
+      () => onCompleteTask(task.tarea_key, task.titulo, task.recompensa_puntos)
     );
   };
 
@@ -1250,6 +1269,21 @@ export function EarnScreen({
           }}
         />
       )}
+      <SponsoredAdPlayerModal
+        open={Boolean(fallbackAd)}
+        title={fallbackAd?.title ?? 'Anuncio Patrocinado'}
+        rewardLabel={fallbackAd?.rewardLabel ?? `+${formatPoints(AD_REWARD_POINTS)} monedas`}
+        durationSeconds={10}
+        onComplete={async () => {
+          if (!fallbackAd) return false;
+          const ok = await fallbackAd.onReward();
+          if (ok !== false) {
+            setFallbackAd(null);
+            setAdPlaying(false);
+          }
+          return ok;
+        }}
+      />
     </div>
   );
 }

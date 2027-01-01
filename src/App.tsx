@@ -935,7 +935,7 @@ export default function App() {
   };
 
   const handleClaimShortReward = useCallback(
-    async (videoId: string, _title: string, multiplier: 1 | 2 = 1): Promise<boolean> => {
+    async (videoId: string, _title: string, multiplier: 1 | 2 | 4 = 1): Promise<boolean> => {
       if (!supabase || !session?.user.id) {
         setSession(null);
         showToast('Inicia sesión para reclamar tus monedas', 'error');
@@ -947,17 +947,21 @@ export default function App() {
         return false;
       }
       try {
-        const expectedPoints = multiplier === 2 ? 2000 : 1000;
+        const expectedPoints =
+          multiplier === 4 ? 4000 : multiplier === 2 ? 2000 : 1000;
+        const rpcMultiplier = multiplier === 4 ? 2 : multiplier;
         const descripcion =
-          multiplier === 2
-            ? 'Video Short + Anuncio x2 (+2,000)'
-            : 'Video Short completado (+1,000)';
+          multiplier === 4
+            ? 'Video Short + Cofre x4 (+4,000)'
+            : multiplier === 2
+              ? 'Video Short + Anuncio x2 (+2,000)'
+              : 'Video Short completado (+1,000)';
 
         let { data, error } = await supabase.rpc('reclamar_recompensa', {
           p_tipo: 'anuncio',
           p_tarea_key: `short_${videoId}`,
           p_descripcion: descripcion,
-          p_multiplicador: multiplier,
+          p_multiplicador: rpcMultiplier,
           p_puntos: expectedPoints,
         });
 
@@ -973,7 +977,7 @@ export default function App() {
         }
         if (error && error.message.toLowerCase().includes('reclamar_recompensa')) {
           const fallbackPayload =
-            multiplier === 2
+            rpcMultiplier === 2
               ? {
                   p_tipo: 'anuncio',
                   p_tarea_key: `short_${videoId}`,

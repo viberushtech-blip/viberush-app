@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { PiggyBankSvg } from './RewardArtwork';
+import { SponsoredAdPlayerModal } from './SponsoredAdPlayerModal';
 import { playNativeRewardedAd } from '../lib/ads';
 import {
   NEW_USER_BONUS_WINDOW_MS,
@@ -67,7 +68,7 @@ export function NewUserBonusModal({
 
   // Native in-app rewarded video ad state (Start.io / Unity Ads — never opens Chrome)
   const [adPlaying, setAdPlaying] = useState(false);
-  const [adNotice, setAdNotice] = useState<string | null>(null);
+  const [fallbackOpen, setFallbackOpen] = useState(false);
   const adDisposeRef = useRef<(() => void) | null>(null);
   const resettingRef = useRef(false);
   const tasksSectionRef = useRef<HTMLDivElement | null>(null);
@@ -106,7 +107,6 @@ export function NewUserBonusModal({
 
   const startSponsoredAd = () => {
     if (adPlaying || profile.bloqueado) return;
-    setAdNotice(null);
     setAdPlaying(true);
     adDisposeRef.current?.();
     adDisposeRef.current = playNativeRewardedAd({
@@ -118,10 +118,9 @@ export function NewUserBonusModal({
           setAdPlaying(false);
         }
       },
-      onUnavailable: (message) => {
+      onUnavailable: () => {
         adDisposeRef.current = null;
-        setAdPlaying(false);
-        setAdNotice(message);
+        setFallbackOpen(true);
       },
     });
   };
@@ -502,11 +501,6 @@ export function NewUserBonusModal({
                     </button>
                   )}
                 </div>
-                {adNotice && !req2Done && (
-                  <p className="py-2 text-center text-[11px] font-semibold text-amber-700">
-                    {adNotice}
-                  </p>
-                )}
 
                 {/* Task 3: Offers or Referrals */}
                 <div className="flex flex-wrap items-center justify-between gap-2.5 py-3.5 pb-1 sm:flex-nowrap sm:gap-3">
@@ -578,6 +572,18 @@ export function NewUserBonusModal({
         </div>
       </div>
 
+      <SponsoredAdPlayerModal
+        open={fallbackOpen}
+        title="Anuncio Patrocinado — Alcancía"
+        rewardLabel="verificación +1"
+        durationSeconds={10}
+        onComplete={async () => {
+          await onVerifyBonusAd();
+          setFallbackOpen(false);
+          setAdPlaying(false);
+          return true;
+        }}
+      />
     </div>
   );
 }
