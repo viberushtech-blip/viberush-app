@@ -8,13 +8,10 @@ import {
   Heart,
   History,
   Loader2,
-  Moon,
   Play,
   RefreshCw,
   Share2,
-  Shield,
   Sparkles,
-  Sun,
   Trophy,
   Wallet,
   X,
@@ -138,9 +135,6 @@ interface ShortsFeedProps {
   history: HistorialPunto[];
   withdrawals: Retiro[];
   adsWatchedToday: number;
-  darkMode: boolean;
-  onToggleTheme: () => void;
-  onOpenAdmin: () => void;
   onGoEarn: () => void;
   onGoOfferwall: () => void;
   onGoRanking: () => void;
@@ -156,9 +150,6 @@ export function ShortsFeed({
   history,
   withdrawals,
   adsWatchedToday,
-  darkMode,
-  onToggleTheme,
-  onOpenAdmin,
   onGoEarn,
   onGoOfferwall,
   onGoRanking,
@@ -166,7 +157,7 @@ export function ShortsFeed({
   onClaimShortReward,
   onToast,
 }: ShortsFeedProps) {
-  const [category, setCategory] = useState<ShortCategoryId>('para_ti');
+  const [category] = useState<ShortCategoryId>('para_ti');
   const [apiShorts, setApiShorts] = useState<YouTubeShortItem[]>([]);
   const [nextPageToken, setNextPageToken] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -551,258 +542,130 @@ export function ShortsFeed({
     <div className="relative flex h-[calc(100dvh-64px-env(safe-area-inset-bottom,0px))] w-full max-w-full flex-col overflow-hidden bg-black text-white lg:h-screen lg:flex-row">
       {/* Full-Screen Video Feed Area (edge-to-edge on mobile, TikTok / Reel Rush style) */}
       <div className="relative flex h-full min-w-0 max-w-full flex-1 overflow-hidden bg-black">
-        {/* Floating Translucent Top Bar OVER the video with crisp dark top gradient */}
-        <header className="pointer-events-none absolute inset-x-0 top-0 z-30 bg-gradient-to-b from-black/80 via-black/55 to-transparent px-3 pb-5 pt-[max(0.625rem,env(safe-area-inset-top,0px))]">
-          <div className="pointer-events-auto min-w-0 max-w-full">
-            {/* Mobile compact brand + balance + quick controls */}
-            <div className="mb-2 flex items-center justify-between gap-2 lg:hidden">
-              <span className="whitespace-nowrap text-base font-extrabold tracking-tight text-white drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
-                Vibe<span className="text-rose-500">Rush</span>
-              </span>
-
-              <div className="flex shrink-0 items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={onGoWithdraw}
-                  className="flex h-8 items-center gap-1 rounded-full bg-black/65 px-2.5 font-mono text-xs font-semibold tabular-nums text-white shadow-sm ring-1 ring-white/25 backdrop-blur-md transition-colors hover:bg-black/80"
+        {/* Top-left floating dark circular reward ring widget */}
+        {activeVideo && (() => {
+          const todayIso = new Date().toISOString().slice(0, 10);
+          const videosTodayCount = history.filter(
+            (h) => h.tipo === 'anuncio' && (h.created_at || '').startsWith(todayIso)
+          ).length || adsWatchedToday;
+          return (
+            <div className="pointer-events-none absolute left-3 top-[max(1rem,env(safe-area-inset-top,0px))] z-20 flex flex-col items-center lg:left-5 lg:top-5">
+              <button
+                type="button"
+                onClick={() => {
+                  if (
+                    !isActiveRewarded &&
+                    !profile.bloqueado &&
+                    elapsedMs >= SHORT_REWARD_DURATION_SECONDS * 1000
+                  ) {
+                    setBonusVideo({ videoId: activeVideo.videoId, title: activeVideo.title });
+                  }
+                }}
+                aria-label={
+                  isActiveRewarded
+                    ? 'Recompensa acreditada'
+                    : `Progreso de recompensa: ${Math.round(rewardRatio * 100)}%`
+                }
+                title={
+                  isActiveRewarded
+                    ? 'Recompensa acreditada'
+                    : rewardRatio >= 1
+                      ? 'Toca para multiplicar tu recompensa'
+                      : `Faltan ${secondsLeft}s para +${formatPoints(SHORT_REWARD_POINTS)} pts`
+                }
+                className={`pointer-events-auto relative flex h-[64px] w-[64px] items-center justify-center rounded-full bg-black/65 shadow-[0_6px_22px_rgba(0,0,0,0.5)] ring-1 ring-white/15 backdrop-blur-md transition-transform ${
+                  rewardRatio >= 1 && !isActiveRewarded
+                    ? 'animate-bonus-float cursor-pointer hover:scale-105'
+                    : 'cursor-default'
+                }`}
+              >
+                <svg
+                  className="h-[64px] w-[64px] -rotate-90 drop-shadow-[0_0_6px_rgba(251,191,36,0.5)]"
+                  viewBox="0 0 64 64"
+                  aria-hidden="true"
                 >
-                  <CoinIcon className="h-3.5 w-3.5 shrink-0" />
-                  <span>{formatPoints(profile.puntos)}</span>
-                  <span className="text-[10px] font-medium text-emerald-300">
-                    ${formatUsd(usdBalance)}
+                  <defs>
+                    <linearGradient id="vrGoldRingGrad" x1="0" y1="0" x2="1" y2="1">
+                      <stop offset="0%" stopColor="#FEF08A" />
+                      <stop offset="50%" stopColor="#FBBF24" />
+                      <stop offset="100%" stopColor="#F59E0B" />
+                    </linearGradient>
+                  </defs>
+                  <circle
+                    cx="32"
+                    cy="32"
+                    r={RING_RADIUS}
+                    fill="none"
+                    stroke="rgba(255,255,255,0.18)"
+                    strokeWidth="3.5"
+                  />
+                  <circle
+                    cx="32"
+                    cy="32"
+                    r={RING_RADIUS}
+                    fill="none"
+                    stroke={isActiveRewarded ? '#10B981' : 'url(#vrGoldRingGrad)'}
+                    strokeWidth="3.5"
+                    strokeLinecap="round"
+                    strokeDasharray={RING_CIRCUMFERENCE}
+                    strokeDashoffset={strokeDashoffset}
+                    className="transition-[stroke-dashoffset] duration-100 ease-linear"
+                  />
+                </svg>
+
+                <div className="absolute inset-0 flex items-center justify-center">
+                  {claiming ? (
+                    <Loader2 className="h-5 w-5 animate-spin text-amber-300" />
+                  ) : (
+                    <FloatingRedEnvelopeSvg completed={isActiveRewarded} />
+                  )}
+                </div>
+
+                {isActiveRewarded && (
+                  <span className="absolute -bottom-0.5 -right-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500 text-white shadow ring-2 ring-black/80">
+                    <Check className="h-3 w-3" strokeWidth={3} />
                   </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setActivityOpen(true)}
-                  aria-label="Ver historial y retiros"
-                  className="flex h-8 w-8 items-center justify-center rounded-full bg-black/65 text-white shadow-sm ring-1 ring-white/25 backdrop-blur-md hover:bg-black/80"
-                >
-                  <History className="h-4 w-4" />
-                </button>
-
-                {profile.rol === 'admin' && (
-                  <button
-                    type="button"
-                    onClick={onOpenAdmin}
-                    aria-label="Panel de Administración"
-                    className="flex h-8 w-8 items-center justify-center rounded-full bg-rose-600 text-white shadow-sm ring-1 ring-white/25 backdrop-blur-md hover:bg-rose-500"
-                  >
-                    <Shield className="h-4 w-4" />
-                  </button>
+                )}
+                {!isActiveRewarded && (
+                  <span className="absolute -bottom-1.5 rounded-full bg-black/80 px-1.5 py-0.5 font-mono text-[9px] font-extrabold leading-none tabular-nums text-amber-300 ring-1 ring-amber-400/40">
+                    {rewardRatio >= 1 ? `+${SHORT_REWARD_POINTS}` : `${secondsLeft}s`}
+                  </span>
                 )}
 
-                <button
-                  type="button"
-                  onClick={onToggleTheme}
-                  aria-label={darkMode ? 'Modo claro' : 'Modo oscuro'}
-                  className="flex h-8 w-8 items-center justify-center rounded-full bg-black/65 text-white shadow-sm ring-1 ring-white/25 backdrop-blur-md hover:bg-black/80"
-                >
-                  {darkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-                </button>
-              </div>
-            </div>
-
-            {/* High-contrast quick action pills + swipeable category pills */}
-            <div className="mb-1.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-              <button
-                type="button"
-                onClick={onGoEarn}
-                className="flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-rose-600 px-2.5 text-[10.5px] font-extrabold text-white shadow-sm ring-1 ring-white/25 hover:bg-rose-500"
-              >
-                <Gift className="h-3 w-3 shrink-0" />
-                Bonos
-              </button>
-              <button
-                type="button"
-                onClick={onGoRanking}
-                aria-label="Ver Ranking en Vivo"
-                className="flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-amber-400 px-2.5 text-[10.5px] font-extrabold text-slate-950 shadow-sm ring-1 ring-white/30 hover:bg-amber-300"
-              >
-                <Trophy className="h-3 w-3 shrink-0" />
-                Ranking
-              </button>
-              <button
-                type="button"
-                onClick={onGoOfferwall}
-                className="flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-black/65 px-2.5 text-[10.5px] font-extrabold text-white shadow-sm ring-1 ring-white/25 backdrop-blur-md hover:bg-black/80"
-              >
-                <Sparkles className="h-3 w-3 shrink-0 text-emerald-300" />
-                Más tareas
-              </button>
-            </div>
-
-            {/* Swipeable Category Pills */}
-            <div
-              role="tablist"
-              aria-label="Categorías de Shorts"
-              className="no-scrollbar flex min-w-0 max-w-full items-center gap-1.5 overflow-x-auto pb-0.5"
-            >
-              {SHORT_CATEGORIES.map((cat) => {
-                const active = cat.id === category;
-                return (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => setCategory(cat.id)}
-                    className={`h-7 shrink-0 whitespace-nowrap rounded-full px-3 text-[11px] font-bold backdrop-blur-md transition-colors ${
-                      active
-                        ? 'bg-white text-slate-950 shadow-sm'
-                        : 'bg-black/60 text-white ring-1 ring-white/20 hover:bg-black/80'
-                    }`}
-                  >
-                    {cat.label}
-                  </button>
-                );
-              })}
-              <button
-                type="button"
-                onClick={() => void loadCategory(category, { forceRefresh: true })}
-                disabled={loading}
-                aria-label="Actualizar Shorts"
-                title="Actualizar feed"
-                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-black/60 text-white ring-1 ring-white/20 backdrop-blur-md hover:bg-black/80 disabled:opacity-50"
-              >
-                <RefreshCw className={`h-3 w-3 ${loading ? 'animate-spin' : ''}`} />
-              </button>
-            </div>
-          </div>
-        </header>
-
-        {/* Top-left floating dark circular reward ring widget */}
-        {activeVideo && (
-          <div className="pointer-events-none absolute left-3 top-[max(7.75rem,calc(env(safe-area-inset-top,0px)+7.25rem))] z-20 flex flex-col items-center lg:left-5 lg:top-24">
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (
-                      !limitReached &&
-                      !isActiveRewarded &&
-                      !profile.bloqueado &&
-                      elapsedMs >= SHORT_REWARD_DURATION_SECONDS * 1000
-                    ) {
-                      setBonusVideo({ videoId: activeVideo.videoId, title: activeVideo.title });
-                    }
-                  }}
-                  aria-label={
-                    limitReached
-                      ? 'Límite diario alcanzado'
-                      : isActiveRewarded
-                        ? 'Recompensa acreditada'
-                        : `Progreso de recompensa: ${Math.round(rewardRatio * 100)}%`
-                  }
-                  title={
-                    limitReached
-                      ? 'Límite diario alcanzado'
-                      : isActiveRewarded
-                        ? 'Recompensa acreditada'
-                        : rewardRatio >= 1
-                          ? 'Toca para multiplicar tu recompensa'
-                          : `Faltan ${secondsLeft}s para +${formatPoints(SHORT_REWARD_POINTS)} pts`
-                  }
-                  className={`pointer-events-auto relative flex h-[64px] w-[64px] items-center justify-center rounded-full bg-black/65 shadow-[0_6px_22px_rgba(0,0,0,0.5)] ring-1 ring-white/15 backdrop-blur-md transition-transform ${
-                    rewardRatio >= 1 && !isActiveRewarded && !limitReached
-                      ? 'animate-bonus-float cursor-pointer hover:scale-105'
-                      : 'cursor-default'
-                  }`}
-                >
-                  <svg
-                    className="h-[64px] w-[64px] -rotate-90 drop-shadow-[0_0_6px_rgba(251,191,36,0.5)]"
-                    viewBox="0 0 64 64"
+                {coinBurst && (
+                  <div
+                    key={coinBurst.id}
+                    className="pointer-events-none absolute inset-0 flex items-center justify-center"
                     aria-hidden="true"
                   >
-                    <defs>
-                      <linearGradient id="vrGoldRingGrad" x1="0" y1="0" x2="1" y2="1">
-                        <stop offset="0%" stopColor="#FEF08A" />
-                        <stop offset="50%" stopColor="#FBBF24" />
-                        <stop offset="100%" stopColor="#F59E0B" />
-                      </linearGradient>
-                    </defs>
-                    <circle
-                      cx="32"
-                      cy="32"
-                      r={RING_RADIUS}
-                      fill="none"
-                      stroke="rgba(255,255,255,0.18)"
-                      strokeWidth="3.5"
-                    />
-                    <circle
-                      cx="32"
-                      cy="32"
-                      r={RING_RADIUS}
-                      fill="none"
-                      stroke={
-                        limitReached
-                          ? '#64748B'
-                          : isActiveRewarded
-                            ? '#10B981'
-                            : 'url(#vrGoldRingGrad)'
-                      }
-                      strokeWidth="3.5"
-                      strokeLinecap="round"
-                      strokeDasharray={RING_CIRCUMFERENCE}
-                      strokeDashoffset={limitReached ? RING_CIRCUMFERENCE : strokeDashoffset}
-                      className="transition-[stroke-dashoffset] duration-100 ease-linear"
-                    />
-                  </svg>
-
-                  <div className="absolute inset-0 flex items-center justify-center">
-                    {claiming ? (
-                      <Loader2 className="h-5 w-5 animate-spin text-amber-300" />
-                    ) : (
-                      <FloatingRedEnvelopeSvg completed={isActiveRewarded} />
-                    )}
-                  </div>
-
-                  {/* Subtle status badge on bottom-right corner of ring */}
-                  {isActiveRewarded && (
-                    <span className="absolute -bottom-0.5 -right-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500 text-white shadow ring-2 ring-black/80">
-                      <Check className="h-3 w-3" strokeWidth={3} />
-                    </span>
-                  )}
-                  {!isActiveRewarded && !limitReached && (
-                    <span className="absolute -bottom-1.5 rounded-full bg-black/80 px-1.5 py-0.5 font-mono text-[9px] font-extrabold leading-none tabular-nums text-amber-300 ring-1 ring-amber-400/40">
-                      {rewardRatio >= 1 ? `+${SHORT_REWARD_POINTS}` : `${secondsLeft}s`}
-                    </span>
-                  )}
-
-                  {/* Celebratory golden coin burst when ring hits 100% or reward credits */}
-                  {coinBurst && (
-                    <div
-                      key={coinBurst.id}
-                      className="pointer-events-none absolute inset-0 flex items-center justify-center"
-                      aria-hidden="true"
-                    >
-                      {COIN_BURST_VECTORS.map((vec, idx) => (
-                        <span
-                          key={idx}
-                          className="animate-coin-burst absolute"
-                          style={
-                            {
-                              '--dx': vec.dx,
-                              '--dy': vec.dy,
-                              animationDelay: vec.delay,
-                            } as React.CSSProperties
-                          }
-                        >
-                          <CoinIcon className="h-5 w-5 drop-shadow-[0_2px_6px_rgba(251,191,36,0.7)]" />
-                        </span>
-                      ))}
-                      <span className="animate-reward-pop absolute left-14 top-1 whitespace-nowrap rounded-full bg-gradient-to-r from-amber-300 to-yellow-400 px-2.5 py-1 font-mono text-xs font-black text-slate-950 shadow-lg ring-2 ring-white/70">
-                        +{formatPoints(coinBurst.points)} pts
+                    {COIN_BURST_VECTORS.map((vec, idx) => (
+                      <span
+                        key={idx}
+                        className="animate-coin-burst absolute"
+                        style={
+                          {
+                            '--dx': vec.dx,
+                            '--dy': vec.dy,
+                            animationDelay: vec.delay,
+                          } as React.CSSProperties
+                        }
+                      >
+                        <CoinIcon className="h-5 w-5 drop-shadow-[0_2px_6px_rgba(251,191,36,0.7)]" />
                       </span>
-                    </div>
-                  )}
-                </button>
+                    ))}
+                    <span className="animate-reward-pop absolute left-14 top-1 whitespace-nowrap rounded-full bg-gradient-to-r from-amber-300 to-yellow-400 px-2.5 py-1 font-mono text-xs font-black text-slate-950 shadow-lg ring-2 ring-white/70">
+                      +{formatPoints(coinBurst.points)} pts
+                    </span>
+                  </div>
+                )}
+              </button>
 
-                <span className="mt-2 rounded-full bg-black/55 px-1.5 py-0.5 font-mono text-[9px] font-bold tabular-nums text-slate-200 backdrop-blur-sm">
-                  {limitReached ? 'Tope diario' : `${adsWatchedToday}/${dailyLimit}`}
-                </span>
-              </div>
-            )}
+              <span className="mt-1 rounded-full bg-black/65 px-2 py-0.5 font-mono text-[10px] font-bold tabular-nums text-amber-300 shadow ring-1 ring-white/20 backdrop-blur-sm">
+                {videosTodayCount} vistos
+              </span>
+            </div>
+          );
+        })()}
 
             <div
               ref={scrollRef}
@@ -868,7 +731,7 @@ export function ShortsFeed({
                           key={video.videoId}
                           src={embedUrl}
                           title={video.title}
-                          className="absolute h-[126%] -top-[13%] w-full border-0 pointer-events-auto origin-center"
+                          className="absolute h-[142%] -top-[21%] w-full border-0 pointer-events-auto origin-center"
                           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                           allowFullScreen
                           referrerPolicy="strict-origin-when-cross-origin"
@@ -899,7 +762,7 @@ export function ShortsFeed({
                       {/* Deep bottom black gradient scrim covering YouTube's native lower chrome cleanly */}
                       <div
                         aria-hidden="true"
-                        className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-36 bg-gradient-to-t from-black via-black/80 to-transparent"
+                        className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-40 bg-gradient-to-t from-black via-black/90 to-transparent"
                       />
 
                       {/* Floating bottom title & channel directly over the scrim */}

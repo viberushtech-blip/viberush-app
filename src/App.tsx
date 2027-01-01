@@ -1245,9 +1245,6 @@ export default function App() {
             history={history}
             withdrawals={withdrawals}
             adsWatchedToday={adsWatchedToday}
-            darkMode={darkMode}
-            onToggleTheme={() => setDarkMode((d) => !d)}
-            onOpenAdmin={() => setTab('admin')}
             onGoEarn={() => setTab('ganar')}
             onGoOfferwall={handleGoOfferwall}
             onGoRanking={handleGoRanking}

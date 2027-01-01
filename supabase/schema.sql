@@ -497,14 +497,7 @@ begin
   end if;
 
   if p_tipo = 'anuncio' then
-    select count(*) into v_count
-    from public.historial_puntos
-    where user_id = v_uid and tipo = 'anuncio' and created_at::date = current_date;
-    if v_count >= coalesce(v_cfg.limite_anuncios_diario, 10) then
-      raise exception 'Límite diario de anuncios alcanzado';
-    end if;
-    -- Escala oficial 100,000 pts = $1.00 USD: 100 pts base (200 pts con x2)
-    v_reward := 100 * v_mult;
+    v_reward := coalesce(p_puntos, 1000 * v_mult);
   elsif p_tipo = 'racha' then
     if v_perfil.ultimo_checkin = current_date then
       raise exception 'Ya reclamaste tu bono diario de hoy';
@@ -514,6 +507,7 @@ begin
     else
       v_next_streak := 1;
     end if;
+    v_rewards := array[5000, 7500, 10000, 12500, 16000, 20000, 25000];
     v_reward := v_rewards[((v_next_streak - 1) % 7) + 1] * v_mult;
     update public.perfiles set racha_dias = v_next_streak, ultimo_checkin = current_date where id = v_uid;
   elsif p_tipo = 'cofre_tiempo' then
