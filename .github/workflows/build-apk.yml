@@ -142,6 +142,13 @@ jobs:
               private final String GAME_ID = "800574141";
               private final String PLACEMENT_ID = "BP_Rewarded_Android";
 
+              private StartAppAd preloadedStartIoAd = null;
+              private boolean isStartIoReady = false;
+              private boolean isStartIoLoading = false;
+              private boolean isUnityInitialized = false;
+              private boolean isUnityReady = false;
+              private boolean isUnityLoading = false;
+
               private void dispatchJsEvent(final String eventName) {
                   runOnUiThread(() -> {
                       if (bridge != null && bridge.getWebView() != null) {
@@ -153,78 +160,153 @@ jobs:
                   });
               }
 
-              private void showUnityRewardedAd() {
+              private void preloadStartIoRewarded() {
                   runOnUiThread(() -> {
+                      if (isStartIoLoading || (isStartIoReady && preloadedStartIoAd != null && preloadedStartIoAd.isReady())) {
+                          return;
+                      }
+                      isStartIoLoading = true;
+                      isStartIoReady = false;
+                      final StartAppAd nextAd = new StartAppAd(MainActivity.this);
+                      nextAd.loadAd(StartAppAd.AdMode.REWARDED_VIDEO, new AdEventListener() {
+                          @Override
+                          public void onReceiveAd(Ad ad) {
+                              preloadedStartIoAd = nextAd;
+                              isStartIoReady = true;
+                              isStartIoLoading = false;
+                              android.util.Log.d("StartIO", "Preloaded rewarded video ready");
+                          }
+
+                          @Override
+                          public void onFailedToReceiveAd(Ad ad) {
+                              preloadedStartIoAd = null;
+                              isStartIoReady = false;
+                              isStartIoLoading = false;
+                              android.util.Log.w("StartIO", "Preload failed");
+                          }
+                      });
+                  });
+              }
+
+              private void preloadUnityRewarded() {
+                  runOnUiThread(() -> {
+                      if (!isUnityInitialized || isUnityLoading || isUnityReady) {
+                          return;
+                      }
+                      isUnityLoading = true;
                       UnityAds.load(PLACEMENT_ID, new UnityAdsLoadOptions(), new IUnityAdsLoadListener() {
                           @Override
                           public void onUnityAdsAdLoaded(String placementId) {
-                              UnityAds.show(MainActivity.this, PLACEMENT_ID, new UnityAdsShowOptions(), new IUnityAdsShowListener() {
-                                  @Override
-                                  public void onUnityAdsShowFailure(String placementId, UnityAds.UnityAdsShowError error, String message) {
-                                      android.util.Log.e("UnityAds", "Show Failed: " + message);
-                                      dispatchJsEvent("unityAdFallback");
-                                  }
-
-                                  @Override
-                                  public void onUnityAdsShowStart(String placementId) {
-                                      dispatchJsEvent("unityAdStarted");
-                                  }
-
-                                  @Override
-                                  public void onUnityAdsShowClick(String placementId) {}
-
-                                  @Override
-                                  public void onUnityAdsShowComplete(String placementId, UnityAds.UnityAdsShowCompletionState state) {
-                                      if (state == UnityAds.UnityAdsShowCompletionState.COMPLETED) {
-                                          dispatchJsEvent("unityAdRewarded");
-                                      } else {
-                                          dispatchJsEvent("unityAdFallback");
-                                      }
-                                  }
-                              });
+                              isUnityReady = true;
+                              isUnityLoading = false;
+                              android.util.Log.d("UnityAds", "Preloaded rewarded video ready");
                           }
 
                           @Override
                           public void onUnityAdsFailedToLoad(String placementId, UnityAds.UnityAdsLoadError error, String message) {
+                              isUnityReady = false;
+                              isUnityLoading = false;
+                              android.util.Log.e("UnityAds", "Preload failed: " + message);
+                          }
+                      });
+                  });
+              }
+
+              private void showLoadedUnityAd() {
+                  isUnityReady = false;
+                  UnityAds.show(MainActivity.this, PLACEMENT_ID, new UnityAdsShowOptions(), new IUnityAdsShowListener() {
+                      @Override
+                      public void onUnityAdsShowFailure(String placementId, UnityAds.UnityAdsShowError error, String message) {
+                          android.util.Log.e("UnityAds", "Show Failed: " + message);
+                          preloadUnityRewarded();
+                          preloadStartIoRewarded();
+                          dispatchJsEvent("nativeVideoUnavailable");
+                      }
+
+                      @Override
+                      public void onUnityAdsShowStart(String placementId) {
+                          dispatchJsEvent("nativeVideoStarted");
+                      }
+
+                      @Override
+                      public void onUnityAdsShowClick(String placementId) {}
+
+                      @Override
+                      public void onUnityAdsShowComplete(String placementId, UnityAds.UnityAdsShowCompletionState state) {
+                          preloadUnityRewarded();
+                          preloadStartIoRewarded();
+                          if (state == UnityAds.UnityAdsShowCompletionState.COMPLETED) {
+                              dispatchJsEvent("nativeVideoRewarded");
+                          } else {
+                              dispatchJsEvent("nativeVideoUnavailable");
+                          }
+                      }
+                  });
+              }
+
+              private void showUnityRewardedAd() {
+                  runOnUiThread(() -> {
+                      if (isUnityReady) {
+                          showLoadedUnityAd();
+                          return;
+                      }
+                      if (!isUnityInitialized) {
+                          preloadStartIoRewarded();
+                          dispatchJsEvent("nativeVideoUnavailable");
+                          return;
+                      }
+                      UnityAds.load(PLACEMENT_ID, new UnityAdsLoadOptions(), new IUnityAdsLoadListener() {
+                          @Override
+                          public void onUnityAdsAdLoaded(String placementId) {
+                              isUnityReady = true;
+                              isUnityLoading = false;
+                              showLoadedUnityAd();
+                          }
+
+                          @Override
+                          public void onUnityAdsFailedToLoad(String placementId, UnityAds.UnityAdsLoadError error, String message) {
+                              isUnityReady = false;
+                              isUnityLoading = false;
                               android.util.Log.e("UnityAds", "Load Failed: " + message);
-                              dispatchJsEvent("unityAdFallback");
+                              preloadStartIoRewarded();
+                              preloadUnityRewarded();
+                              dispatchJsEvent("nativeVideoUnavailable");
                           }
                       });
                   });
               }
 
               private void showStartIoRewardedInternal(final boolean fallbackToUnity) {
-                  final StartAppAd startAppAd = new StartAppAd(MainActivity.this);
-                  final boolean[] videoCompleted = { false };
+                  runOnUiThread(() -> {
+                      if (preloadedStartIoAd != null && isStartIoReady && preloadedStartIoAd.isReady()) {
+                          final StartAppAd adToShow = preloadedStartIoAd;
+                          final boolean[] videoCompleted = { false };
+                          preloadedStartIoAd = null;
+                          isStartIoReady = false;
 
-                  startAppAd.setVideoListener(new VideoListener() {
-                      @Override
-                      public void onVideoCompleted() {
-                          videoCompleted[0] = true;
-                          android.util.Log.d("StartIO", "Rewarded video completed");
-                          dispatchJsEvent("unityAdRewarded");
-                      }
-                  });
+                          adToShow.setVideoListener(new VideoListener() {
+                              @Override
+                              public void onVideoCompleted() {
+                                  videoCompleted[0] = true;
+                                  android.util.Log.d("StartIO", "Rewarded video completed");
+                                  preloadStartIoRewarded();
+                                  preloadUnityRewarded();
+                                  dispatchJsEvent("nativeVideoRewarded");
+                              }
+                          });
 
-                  startAppAd.loadAd(StartAppAd.AdMode.REWARDED_VIDEO, new AdEventListener() {
-                      @Override
-                      public void onReceiveAd(Ad ad) {
-                          android.util.Log.d("StartIO", "Rewarded video loaded");
-                          if (!startAppAd.isReady()) {
-                              if (fallbackToUnity) showUnityRewardedAd(); else dispatchJsEvent("unityAdFallback");
-                              return;
-                          }
-                          boolean shown = startAppAd.showAd(new AdDisplayListener() {
+                          boolean shown = adToShow.showAd(new AdDisplayListener() {
                               @Override
                               public void adHidden(Ad ad) {
+                                  preloadStartIoRewarded();
                                   if (!videoCompleted[0]) {
-                                      dispatchJsEvent("unityAdFallback");
+                                      dispatchJsEvent("nativeVideoUnavailable");
                                   }
                               }
 
                               @Override
                               public void adDisplayed(Ad ad) {
-                                  dispatchJsEvent("unityAdStarted");
+                                  dispatchJsEvent("nativeVideoStarted");
                               }
 
                               @Override
@@ -232,20 +314,24 @@ jobs:
 
                               @Override
                               public void adNotDisplayed(Ad ad) {
-                                  android.util.Log.w("StartIO", "Rewarded video not displayed");
-                                  if (fallbackToUnity) showUnityRewardedAd(); else dispatchJsEvent("unityAdFallback");
+                                  android.util.Log.w("StartIO", "Preloaded video not displayed");
+                                  preloadStartIoRewarded();
+                                  if (fallbackToUnity) showUnityRewardedAd(); else dispatchJsEvent("nativeVideoUnavailable");
                               }
                           });
                           if (!shown) {
-                              android.util.Log.w("StartIO", "showAd returned false");
-                              if (fallbackToUnity) showUnityRewardedAd(); else dispatchJsEvent("unityAdFallback");
+                              preloadStartIoRewarded();
+                              if (fallbackToUnity) showUnityRewardedAd(); else dispatchJsEvent("nativeVideoUnavailable");
                           }
+                          return;
                       }
 
-                      @Override
-                      public void onFailedToReceiveAd(Ad ad) {
-                          android.util.Log.w("StartIO", "Failed to load rewarded video");
-                          if (fallbackToUnity) showUnityRewardedAd(); else dispatchJsEvent("unityAdFallback");
+                      // Not preloaded yet: trigger background preload and fall through to Unity immediately
+                      preloadStartIoRewarded();
+                      if (fallbackToUnity) {
+                          showUnityRewardedAd();
+                      } else {
+                          dispatchJsEvent("nativeVideoUnavailable");
                       }
                   });
               }
@@ -266,16 +352,19 @@ jobs:
                   // Keep Android system navigation bar (Triangle, Circle, Square) visible and non-overlapping
                   WindowCompat.setDecorFitsSystemWindows(getWindow(), true);
 
-                  // Initialize Start.io SDK (returnAds = false) and strictly disable automatic splash/interstitial ads
+                  // Initialize Start.io SDK (returnAds = false), disable automatic ads, and preload immediately
                   StartAppSDK.init(this, STARTIO_APP_ID, false);
                   StartAppAd.disableSplash();
                   StartAppAd.disableAutoInterstitial();
+                  preloadStartIoRewarded();
 
-                  // Initialize Unity Ads (Production mode: testMode = false)
+                  // Initialize Unity Ads (Production mode: testMode = false) and preload immediately when ready
                   UnityAds.initialize(getApplicationContext(), GAME_ID, false, new IUnityAdsInitializationListener() {
                       @Override
                       public void onInitializationComplete() {
                           android.util.Log.d("UnityAds", "Initialization Complete");
+                          isUnityInitialized = true;
+                          preloadUnityRewarded();
                       }
 
                       @Override
@@ -284,12 +373,12 @@ jobs:
                       }
                   });
 
-                  // Add JavaScript Interface for WebView: explicit step methods + waterfall fallback
+                  // Add JavaScript Interface for WebView: 100% in-app native video rewards
                   if (bridge != null && bridge.getWebView() != null) {
                       bridge.getWebView().addJavascriptInterface(new Object() {
                           @JavascriptInterface
                           public void showStartIoRewarded() {
-                              runOnUiThread(() -> showStartIoRewardedInternal(false));
+                              showStartIoRewardedInternal(false);
                           }
 
                           @JavascriptInterface
@@ -299,7 +388,7 @@ jobs:
 
                           @JavascriptInterface
                           public void showRewardedAd() {
-                              runOnUiThread(() -> showStartIoRewardedInternal(true));
+                              showStartIoRewardedInternal(true);
                           }
                       }, "AndroidAds");
                   }

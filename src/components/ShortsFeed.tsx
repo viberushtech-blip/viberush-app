@@ -16,8 +16,8 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { InAppAdModal } from './InAppAdModal';
 import { CoinIcon } from './RewardArtwork';
+import { playNativeRewardedAd } from '../lib/ads';
 import { buildYouTubeEmbedUrl, fetchYouTubeShorts, getYouTubeThumbnail } from '../lib/youtube';
 import {
   AppConfig,
@@ -28,7 +28,6 @@ import {
   SHORT_CATEGORIES,
   SHORT_REWARD_DURATION_SECONDS,
   SHORT_REWARD_POINTS,
-  SPONSORED_DIRECT_URL,
   ShortCategoryId,
   ShortDestacado,
   YouTubeShortItem,
@@ -40,7 +39,6 @@ import {
 const LIKES_STORAGE_KEY = 'vr_short_likes';
 const RING_RADIUS = 27;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
-const X2_VERIFY_SECONDS = 15;
 
 const COIN_BURST_VECTORS = [
   { dx: '-28px', dy: '-38px', delay: '0ms' },
@@ -201,9 +199,7 @@ export function ShortsFeed({
   const [elapsedMs, setElapsedMs] = useState(0);
   const [claiming, setClaiming] = useState(false);
   const [bonusVideo, setBonusVideo] = useState<{ videoId: string; title: string } | null>(null);
-  const [x2AdModalOpen, setX2AdModalOpen] = useState(false);
-  const [x2AdMode, setX2AdMode] = useState<'x2' | 'x4'>('x2');
-  const [x2AdUrl, setX2AdUrl] = useState<string>(SPONSORED_DIRECT_URL);
+  const [adPlaying, setAdPlaying] = useState(false);
   const [endedVideoId, setEndedVideoId] = useState<string | null>(null);
   const [iframeReloadCount, setIframeReloadCount] = useState<Record<string, number>>({});
   const [coinBurst, setCoinBurst] = useState<{ id: number; points: number } | null>(null);
@@ -245,11 +241,11 @@ export function ShortsFeed({
   }, [pauseActiveVideo]);
 
   useEffect(() => {
-    if (!x2AdModalOpen) return;
+    if (!adPlaying) return;
     pauseActiveVideo();
     const retry = window.setTimeout(pauseActiveVideo, 180);
     return () => window.clearTimeout(retry);
-  }, [x2AdModalOpen, pauseActiveVideo]);
+  }, [adPlaying, pauseActiveVideo]);
 
   const triggerCoinBurst = useCallback((points: number) => {
     setCoinBurst({ id: Date.now(), points });
@@ -411,7 +407,7 @@ export function ShortsFeed({
       isActiveRewarded ||
       profile?.bloqueado ||
       claiming ||
-      x2AdModalOpen
+      adPlaying
     ) {
       return;
     }
@@ -427,7 +423,7 @@ export function ShortsFeed({
     }, tickMs);
 
     return () => window.clearInterval(timer);
-  }, [activeVideo, pageVisible, isActiveRewarded, profile?.bloqueado, claiming, x2AdModalOpen]);
+  }, [activeVideo, pageVisible, isActiveRewarded, profile?.bloqueado, claiming, adPlaying]);
 
   // Open floating Bonus Multiplier card once 12s ring completes
   useEffect(() => {
@@ -464,7 +460,7 @@ export function ShortsFeed({
   useEffect(() => {
     if (!activityOpen && !bonusVideo) return;
     const handleBack = (e: Event) => {
-      if (x2AdModalOpen) return; // InAppAdModal handles its own back press
+      if (adPlaying) return; // Wait for active native video ad to finish
       e.preventDefault();
       if (activityOpen) {
         setActivityOpen(false);
@@ -476,7 +472,7 @@ export function ShortsFeed({
     };
     window.addEventListener('vr:android-back', handleBack);
     return () => window.removeEventListener('vr:android-back', handleBack);
-  }, [activityOpen, bonusVideo, x2AdModalOpen, claiming]);
+  }, [activityOpen, bonusVideo, adPlaying, claiming]);
 
   const handleClaimBaseReward = async (overrideVid?: unknown, overrideTitle?: unknown) => {
     const targetVid =
@@ -506,70 +502,61 @@ export function ShortsFeed({
       typeof overrideVid === 'string' && overrideVid ? overrideVid : bonusVideo?.videoId;
     const targetTitle =
       typeof overrideTitle === 'string' && overrideTitle ? overrideTitle : bonusVideo?.title || 'YouTube Short';
-    if (!targetVid || claiming) return;
+    if (!targetVid || claiming || adPlaying) return;
     if (typeof overrideVid === 'string' && typeof overrideTitle === 'string') {
       setBonusVideo({ videoId: targetVid, title: targetTitle });
     }
     pauseActiveVideo();
-    setX2AdMode('x2');
-    setX2AdUrl(SPONSORED_DIRECT_URL);
-    setX2AdModalOpen(true);
-  };
-
-  const handleClaimX2FromModal = async (): Promise<boolean> => {
-    if (!bonusVideo) return false;
-    const targetVid = bonusVideo.videoId;
-    const targetTitle = bonusVideo.title;
-    const wasEnded = endedVideoId === targetVid;
-    setClaiming(true);
-    try {
-      const ok = await onClaimShortReward(targetVid, targetTitle, 2);
-      if (ok) {
-        setRewardedIds((prev) =>
-          prev.includes(targetVid) ? prev : [...prev, targetVid]
-        );
-        triggerCoinBurst(SHORT_REWARD_POINTS * 2);
-        setEndedVideoId(null);
-        setBonusVideo(null);
-        setX2AdModalOpen(false);
-        if (wasEnded && activeIndex < videos.length - 1) {
-          window.setTimeout(() => scrollToIndex(activeIndex + 1), 350);
+    setAdPlaying(true);
+    playNativeRewardedAd({
+      onRewarded: async () => {
+        setAdPlaying(false);
+        const wasEnded = endedVideoId === targetVid;
+        setClaiming(true);
+        try {
+          const ok = await onClaimShortReward(targetVid, targetTitle, 2);
+          if (ok) {
+            setRewardedIds((prev) =>
+              prev.includes(targetVid) ? prev : [...prev, targetVid]
+            );
+            triggerCoinBurst(SHORT_REWARD_POINTS * 2);
+            setEndedVideoId(null);
+            setBonusVideo(null);
+            if (wasEnded && activeIndex < videos.length - 1) {
+              window.setTimeout(() => scrollToIndex(activeIndex + 1), 350);
+            }
+          }
+        } finally {
+          setClaiming(false);
         }
-        return true;
-      }
-      return false;
-    } finally {
-      setClaiming(false);
-    }
-  };
-
-  const handleCancelX2Modal = () => {
-    setX2AdModalOpen(false);
+      },
+      onUnavailable: (message) => {
+        setAdPlaying(false);
+        onToast(message);
+      },
+    });
   };
 
   const handleOpenX4Chest = () => {
-    if (claiming) return;
+    if (claiming || adPlaying) return;
     pauseActiveVideo();
-    setX2AdMode('x4');
-    setX2AdUrl(SPONSORED_DIRECT_URL);
-    setX2AdModalOpen(true);
-  };
-
-  const handleClaimFromRewardModal = async (): Promise<boolean> => {
-    if (x2AdMode === 'x4') {
-      setX2AdModalOpen(false);
-      setX2AdMode('x2');
-      setBonusVideo(null);
-      setEndedVideoId(null);
-      onGoOfferwall();
-      return true;
-    }
-    return await handleClaimX2FromModal();
+    setAdPlaying(true);
+    playNativeRewardedAd({
+      onRewarded: () => {
+        setAdPlaying(false);
+        setBonusVideo(null);
+        setEndedVideoId(null);
+        onGoOfferwall();
+      },
+      onUnavailable: (message) => {
+        setAdPlaying(false);
+        onToast(message);
+      },
+    });
   };
 
   const handleDismissBonus = () => {
-    if (claiming) return;
-    setX2AdModalOpen(false);
+    if (claiming || adPlaying) return;
     setBonusVideo(null);
     setEndedVideoId(null);
   };
@@ -967,11 +954,15 @@ export function ShortsFeed({
                               <button
                                 type="button"
                                 onClick={() => handleStartX2Bonus(video.videoId, video.title)}
-                                disabled={claiming}
+                                disabled={claiming || adPlaying}
                                 className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-amber-400 via-orange-500 to-rose-500 font-extrabold text-slate-950 shadow-lg shadow-orange-500/25 transition-transform hover:scale-[1.02] active:scale-[0.98] disabled:opacity-50"
                               >
                                 <Sparkles className="h-5 w-5" />
-                                <span>{`¡Multiplicar x2 (+${formatPoints(SHORT_REWARD_POINTS * 2)} monedas)!`}</span>
+                                <span>
+                                  {adPlaying
+                                    ? 'Cargando video...'
+                                    : `¡Multiplicar x2 (+${formatPoints(SHORT_REWARD_POINTS * 2)} monedas)!`}
+                                </span>
                               </button>
 
                               <button
@@ -1330,7 +1321,7 @@ export function ShortsFeed({
         </div>
       )}
       {/* Floating Bonus Multiplier Card (shown when Short ring completes) */}
-      {bonusVideo && !x2AdModalOpen && endedVideoId !== bonusVideo.videoId && (
+      {bonusVideo && !adPlaying && endedVideoId !== bonusVideo.videoId && (
         <div
           className="fixed inset-0 z-50 flex max-w-full items-end justify-center overflow-x-hidden bg-black/75 px-4 pt-[max(1rem,env(safe-area-inset-top,0px))] pb-[max(1rem,env(safe-area-inset-bottom,0px))] backdrop-blur-sm sm:items-center"
           role="dialog"
@@ -1364,19 +1355,24 @@ export function ShortsFeed({
               <button
                 type="button"
                 onClick={() => handleStartX2Bonus()}
-                disabled={claiming}
+                disabled={claiming || adPlaying}
                 className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 px-4 text-sm font-extrabold text-slate-950 shadow-lg transition-transform hover:brightness-110 active:scale-[0.98] disabled:opacity-60"
               >
                 <Sparkles className="h-4 w-4" />
-                {`¡Multiplicar x2 (+${formatPoints(SHORT_REWARD_POINTS * 2)} monedas)!`}
+                {adPlaying
+                  ? 'Cargando video...'
+                  : `¡Multiplicar x2 (+${formatPoints(SHORT_REWARD_POINTS * 2)} monedas)!`}
               </button>
 
               <button
                 type="button"
                 onClick={handleOpenX4Chest}
-                className="flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-600/20 px-4 text-sm font-bold text-emerald-300 transition-colors hover:bg-emerald-600/30"
+                disabled={claiming || adPlaying}
+                className="flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-600/20 px-4 text-sm font-bold text-emerald-300 transition-colors hover:bg-emerald-600/30 disabled:opacity-60"
               >
-                {`¡Cofre x4 (+${formatPoints(SHORT_REWARD_POINTS * 4)} monedas)!`}
+                {adPlaying
+                  ? 'Cargando video...'
+                  : `¡Cofre x4 (+${formatPoints(SHORT_REWARD_POINTS * 4)} monedas)!`}
               </button>
 
               <button
@@ -1391,28 +1387,12 @@ export function ShortsFeed({
               </button>
 
               <p className="pt-1 text-center text-[10px] leading-snug text-slate-400">
-                Los botones x2 y x4 abren 2 anuncios reales (1/2 → 2/2) antes de reclamar.
+                Los botones x2 y x4 reproducen un video nativo dentro de la app sin salir a Chrome.
               </p>
             </div>
           </div>
         </div>
       )}
-
-      {/* In-App Sponsored Ad Modal (dynamic AdCash + rotating Monetag / AdMaven without leaving VibeRush) */}
-      <InAppAdModal
-        open={Boolean(bonusVideo) && x2AdModalOpen}
-        url={x2AdUrl}
-        title={x2AdMode === 'x4' ? '¡Cofre x4 desbloqueable!' : '¡Multiplicar recompensa x2!'}
-        rewardText={
-          x2AdMode === 'x4'
-            ? `Muro x4 (+${(SHORT_REWARD_POINTS * 4).toLocaleString('en-US')})`
-            : `+${(SHORT_REWARD_POINTS * 2).toLocaleString('en-US')} monedas`
-        }
-        durationSeconds={X2_VERIFY_SECONDS}
-        submitting={claiming}
-        onCancel={handleCancelX2Modal}
-        onClaim={handleClaimFromRewardModal}
-      />
     </div>
   );
 }

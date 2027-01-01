@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Check,
   ChevronLeft,
@@ -11,13 +11,12 @@ import {
   Video,
   X,
 } from 'lucide-react';
-import { InAppAdModal } from './InAppAdModal';
 import { PiggyBankSvg } from './RewardArtwork';
+import { playNativeRewardedAd } from '../lib/ads';
 import {
   NEW_USER_BONUS_WINDOW_MS,
   PIGGY_BANK_PHASES,
   Perfil,
-  SPONSORED_DIRECT_URL,
   formatPoints,
   formatUsd,
 } from '../types';
@@ -66,12 +65,19 @@ export function NewUserBonusModal({
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [showHelp, setShowHelp] = useState(false);
 
-  // In-app rewarded ad modal (15s mandatory countdown, dynamic AdCash + rotating Monetag/AdMaven)
-  const [adModalOpen, setAdModalOpen] = useState(false);
-  const [adModalUrl, setAdModalUrl] = useState(SPONSORED_DIRECT_URL);
-  const [adVerifying, setAdVerifying] = useState(false);
+  // Native in-app rewarded video ad state (Start.io / Unity Ads — never opens Chrome)
+  const [adPlaying, setAdPlaying] = useState(false);
+  const [adNotice, setAdNotice] = useState<string | null>(null);
+  const adDisposeRef = useRef<(() => void) | null>(null);
   const resettingRef = useRef(false);
   const tasksSectionRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    return () => {
+      adDisposeRef.current?.();
+      adDisposeRef.current = null;
+    };
+  }, []);
 
   const allPhasesDone = currentPhaseNumber > 3;
   const activePhase =
@@ -98,22 +104,26 @@ export function NewUserBonusModal({
     }
   }, [diffSec, allPhasesDone, onResetCycle]);
 
-  const completeAdStep = useCallback(async (): Promise<boolean> => {
-    setAdVerifying(true);
-    try {
-      await onVerifyBonusAd();
-      setAdModalOpen(false);
-      return true;
-    } catch {
-      return false;
-    } finally {
-      setAdVerifying(false);
-    }
-  }, [onVerifyBonusAd]);
-
   const startSponsoredAd = () => {
-    setAdModalUrl(SPONSORED_DIRECT_URL);
-    setAdModalOpen(true);
+    if (adPlaying || profile.bloqueado) return;
+    setAdNotice(null);
+    setAdPlaying(true);
+    adDisposeRef.current?.();
+    adDisposeRef.current = playNativeRewardedAd({
+      onRewarded: async () => {
+        try {
+          await onVerifyBonusAd();
+        } finally {
+          adDisposeRef.current = null;
+          setAdPlaying(false);
+        }
+      },
+      onUnavailable: (message) => {
+        adDisposeRef.current = null;
+        setAdPlaying(false);
+        setAdNotice(message);
+      },
+    });
   };
 
   const req1Done = shortsCountToday >= activePhase.shortsTarget;
@@ -484,13 +494,19 @@ export function NewUserBonusModal({
                   ) : (
                     <button
                       type="button"
+                      disabled={adPlaying || profile.bloqueado}
                       onClick={startSponsoredAd}
-                      className="flex h-9 shrink-0 items-center whitespace-nowrap rounded-full bg-gradient-to-r from-[#FF617B] to-[#FF2E63] px-4 text-xs font-extrabold text-white shadow-sm shadow-rose-500/25 transition-transform hover:brightness-105 active:scale-[0.97]"
+                      className="flex h-9 shrink-0 items-center whitespace-nowrap rounded-full bg-gradient-to-r from-[#FF617B] to-[#FF2E63] px-4 text-xs font-extrabold text-white shadow-sm shadow-rose-500/25 transition-transform hover:brightness-105 active:scale-[0.97] disabled:opacity-60"
                     >
-                      Completar
+                      {adPlaying ? 'Cargando...' : 'Completar'}
                     </button>
                   )}
                 </div>
+                {adNotice && !req2Done && (
+                  <p className="py-2 text-center text-[11px] font-semibold text-amber-700">
+                    {adNotice}
+                  </p>
+                )}
 
                 {/* Task 3: Offers or Referrals */}
                 <div className="flex flex-wrap items-center justify-between gap-2.5 py-3.5 pb-1 sm:flex-nowrap sm:gap-3">
@@ -562,18 +578,6 @@ export function NewUserBonusModal({
         </div>
       </div>
 
-      <InAppAdModal
-        open={adModalOpen}
-        url={adModalUrl}
-        title="Anuncio patrocinado"
-        rewardText="verificación +1"
-        durationSeconds={15}
-        submitting={adVerifying}
-        onCancel={() => {
-          if (!adVerifying) setAdModalOpen(false);
-        }}
-        onClaim={completeAdStep}
-      />
     </div>
   );
 }

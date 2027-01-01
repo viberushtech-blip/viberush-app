@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   Clock,
@@ -15,7 +15,6 @@ import {
   Users,
 } from 'lucide-react';
 import { AdsterraNativeBanner } from './AdsterraNativeBanner';
-import { InAppAdModal } from './InAppAdModal';
 import { LeaderboardSection } from './LeaderboardSection';
 import {
   CoinIcon,
@@ -26,11 +25,11 @@ import {
   TreasureChestSvg,
 } from './RewardArtwork';
 import { ProfileVerifyModal, SurveyModal } from './TaskSurveyModal';
+import { playNativeRewardedAd } from '../lib/ads';
 import { openExternalUrl } from '../lib/external';
 import { safeHttpUrl } from '../lib/supabase';
 import {
   ACTIVE_TIME_CHESTS,
-  ADMAVEN_SMARTLINK_URL,
   AD_DURATION_SECONDS,
   AD_REWARD_POINTS,
   ActiveTimeChest,
@@ -169,16 +168,15 @@ export function EarnScreen({
     return () => window.clearInterval(id);
   }, [tickerMessages.length]);
 
-  // In-app sponsored ad modal (10s countdown, stays inside VibeRush)
-  const [inAppAd, setInAppAd] = useState<{
-    url: string;
-    title: string;
-    rewardText: string;
-    kind: 'anuncio' | 'streak_x2' | 'task';
-    taskKey?: string;
-    taskTitle?: string;
-  } | null>(null);
-  const [adCrediting, setAdCrediting] = useState(false);
+  // Active native fullscreen video ad guard (Start.io / Unity Ads — never opens Chrome)
+  const [adPlaying, setAdPlaying] = useState(false);
+  const adDisposeRef = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    return () => {
+      adDisposeRef.current?.();
+      adDisposeRef.current = null;
+    };
+  }, []);
 
   // Mandatory verification countdown end timestamps (ms) per task_key
   const [taskTimerEnds, setTaskTimerEnds] = useState<Record<string, number>>({});
@@ -255,54 +253,38 @@ export function EarnScreen({
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
-  const handleClaimInAppAd = useCallback(async (): Promise<boolean> => {
-    if (!inAppAd) return false;
-    setAdCrediting(true);
-    try {
-      let result: boolean | void = false;
-      if (inAppAd.kind === 'streak_x2') {
-        result = await onClaimStreak(2);
-      } else if (inAppAd.kind === 'task' && inAppAd.taskKey && inAppAd.taskTitle) {
-        const taskDef = tasks.find((t) => t.tarea_key === inAppAd.taskKey);
-        result = await onCompleteTask(
-          inAppAd.taskKey,
-          inAppAd.taskTitle,
-          taskDef?.recompensa_puntos
-        );
-      } else {
-        result = await onCompleteAd();
-      }
-      if (result === false) {
-        return false;
-      }
-      setInAppAd(null);
-      return true;
-    } finally {
-      setAdCrediting(false);
-    }
-  }, [inAppAd, onClaimStreak, onCompleteAd, onCompleteTask, tasks]);
+  const launchNativeAd = (onReward: () => Promise<boolean | void>) => {
+    if (adPlaying) return;
+    setAdPlaying(true);
+    adDisposeRef.current?.();
+    adDisposeRef.current = playNativeRewardedAd({
+      onRewarded: async () => {
+        try {
+          await onReward();
+        } finally {
+          adDisposeRef.current = null;
+          setAdPlaying(false);
+        }
+      },
+      onUnavailable: (message) => {
+        adDisposeRef.current = null;
+        setAdPlaying(false);
+        onToast(message);
+      },
+    });
+  };
 
   const handleStartAd = () => {
     if (profile.bloqueado) {
       onToast('Tu cuenta está bloqueada');
       return;
     }
-    setInAppAd({
-      url: '',
-      title: 'Video recompensado',
-      rewardText: `+${formatPoints(AD_REWARD_POINTS)} monedas`,
-      kind: 'anuncio',
-    });
+    launchNativeAd(() => onCompleteAd());
   };
 
   const handleStartStreakX2 = () => {
     if (profile.bloqueado || streakClaimedToday) return;
-    setInAppAd({
-      url: '',
-      title: 'Duplicar Bono Diario x2',
-      rewardText: `+${formatPoints(STREAK_REWARDS[activeDayIndex] * 2)} monedas`,
-      kind: 'streak_x2',
-    });
+    launchNativeAd(() => onClaimStreak(2));
   };
 
   const handleStartSponsoredTaskModal = (task: Tarea) => {
@@ -310,18 +292,9 @@ export function EarnScreen({
       onToast('Tu cuenta está bloqueada');
       return;
     }
-    setInAppAd({
-      url: '',
-      title: task.titulo,
-      rewardText: `+${formatPoints(task.recompensa_puntos)} monedas`,
-      kind: 'task',
-      taskKey: task.tarea_key,
-      taskTitle: task.titulo,
-    });
-  };
-
-  const handleCancelInAppAd = () => {
-    setInAppAd(null);
+    launchNativeAd(() =>
+      onCompleteTask(task.tarea_key, task.titulo, task.recompensa_puntos)
+    );
   };
 
   const handleCopyText = async (value: string, type: 'code' | 'link') => {
@@ -652,9 +625,7 @@ export function EarnScreen({
                 task.tarea_key === 'explorar_ofertas' ||
                 task.titulo.toLowerCase().includes('oferta patrocinada premium');
 
-              const externalUrl = isSponsoredTask
-                ? ADMAVEN_SMARTLINK_URL
-                : safeHttpUrl(task.url_externa);
+              const externalUrl = isSponsoredTask ? null : safeHttpUrl(task.url_externa);
 
               const timerEnd = taskTimerEnds[task.tarea_key];
               const timerStarted = typeof timerEnd === 'number';
@@ -697,6 +668,7 @@ export function EarnScreen({
                       <Clock className="h-3 w-3" />
                       {task.tiempo_estimado || '2 min'}
                       {!done && isSurveyTask && ' · 3 preguntas rápidas'}
+                      {!done && isSponsoredTask && ' · Video recompensado en app'}
                       {!done && externalUrl && !timerStarted && ` · Verificación ${timerTotal}s`}
                     </p>
 
@@ -763,32 +735,30 @@ export function EarnScreen({
                           {renderRewardPill()}
                         </button>
                       )
+                    ) : isSponsoredTask ? (
+                      <button
+                        type="button"
+                        disabled={profile.bloqueado || adPlaying || isBusy}
+                        onClick={() => handleStartSponsoredTaskModal(task)}
+                        className="flex h-9 min-w-[82px] items-center justify-center gap-1 whitespace-nowrap rounded-full bg-gradient-to-r from-[#FF4B77] to-[#E11D48] px-3.5 font-mono text-xs font-extrabold tabular-nums text-white shadow-sm shadow-rose-500/20 transition-transform hover:brightness-105 active:scale-95 disabled:opacity-60"
+                      >
+                        {adPlaying ? 'Cargando...' : renderRewardPill()}
+                      </button>
                     ) : externalUrl ? (
                       !timerStarted ? (
-                        isSponsoredTask ? (
-                          <button
-                            type="button"
-                            disabled={profile.bloqueado}
-                            onClick={() => handleStartSponsoredTaskModal(task)}
-                            className="flex h-9 min-w-[82px] items-center justify-center gap-1 whitespace-nowrap rounded-full bg-gradient-to-r from-[#FF4B77] to-[#E11D48] px-3.5 font-mono text-xs font-extrabold tabular-nums text-white shadow-sm shadow-rose-500/20 transition-transform hover:brightness-105 active:scale-95 disabled:opacity-60"
-                          >
-                            {renderRewardPill()}
-                          </button>
-                        ) : (
-                          <a
-                            href={externalUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            onClick={(e) => {
-                              e.preventDefault();
-                              openExternalUrl(externalUrl);
-                              startTaskTimer(task.tarea_key, timerTotal);
-                            }}
-                            className="flex h-9 min-w-[82px] items-center justify-center gap-1 whitespace-nowrap rounded-full bg-gradient-to-r from-[#FF4B77] to-[#E11D48] px-3.5 font-mono text-xs font-extrabold tabular-nums text-white shadow-sm shadow-rose-500/20 transition-transform hover:brightness-105 active:scale-95"
-                          >
-                            {renderRewardPill()}
-                          </a>
-                        )
+                        <a
+                          href={externalUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            openExternalUrl(externalUrl);
+                            startTaskTimer(task.tarea_key, timerTotal);
+                          }}
+                          className="flex h-9 min-w-[82px] items-center justify-center gap-1 whitespace-nowrap rounded-full bg-gradient-to-r from-[#FF4B77] to-[#E11D48] px-3.5 font-mono text-xs font-extrabold tabular-nums text-white shadow-sm shadow-rose-500/20 transition-transform hover:brightness-105 active:scale-95"
+                        >
+                          {renderRewardPill()}
+                        </a>
                       ) : !timerFinished ? (
                         <>
                           <a
@@ -963,11 +933,14 @@ export function EarnScreen({
             {!streakClaimedToday && !profile.bloqueado && busyKey !== 'racha' && (
               <button
                 type="button"
+                disabled={adPlaying}
                 onClick={handleStartStreakX2}
-                className="flex h-12 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-gradient-to-r from-amber-400 to-orange-500 px-4 text-xs font-extrabold text-slate-950 shadow-sm transition-transform hover:brightness-105 active:scale-[0.98]"
+                className="flex h-12 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-gradient-to-r from-amber-400 to-orange-500 px-4 text-xs font-extrabold text-slate-950 shadow-sm transition-transform hover:brightness-105 active:scale-[0.98] disabled:opacity-60"
               >
                 <Flame className="h-4 w-4" />
-                {`Duplicar x2 (+${STREAK_REWARDS[activeDayIndex] * 2})`}
+                {adPlaying
+                  ? 'Cargando video...'
+                  : `Duplicar x2 (+${STREAK_REWARDS[activeDayIndex] * 2})`}
               </button>
             )}
           </div>
@@ -1012,14 +985,16 @@ export function EarnScreen({
 
           <button
             type="button"
-            disabled={busyKey === 'anuncio' || profile.bloqueado}
+            disabled={busyKey === 'anuncio' || adPlaying || profile.bloqueado}
             onClick={handleStartAd}
             className="mt-5 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-slate-900 px-5 text-sm font-bold text-white transition-colors hover:bg-slate-800 disabled:opacity-50 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-200"
           >
             <Play className="h-4 w-4" />
             {busyKey === 'anuncio'
               ? 'Acreditando...'
-              : `Ver anuncio 15s (+${formatPoints(AD_REWARD_POINTS)} monedas)`}
+              : adPlaying
+                ? 'Cargando video...'
+                : `Ver anuncio 15s (+${formatPoints(AD_REWARD_POINTS)} monedas)`}
           </button>
         </section>
       </div>
@@ -1240,18 +1215,6 @@ export function EarnScreen({
           </div>
         </div>
       </section>
-
-      {/* Clean In-App Sponsored Ad Modal (Monetag & AdMaven without leaving VibeRush) */}
-      <InAppAdModal
-        open={Boolean(inAppAd)}
-        url={inAppAd?.url ?? ''}
-        title={inAppAd?.title ?? 'Anuncio patrocinado'}
-        rewardText={inAppAd?.rewardText ?? `+${formatPoints(AD_REWARD_POINTS)} monedas`}
-        durationSeconds={15}
-        submitting={adCrediting}
-        onCancel={handleCancelInAppAd}
-        onClaim={handleClaimInAppAd}
-      />
 
       {/* Interactive 3-question survey modal */}
       {activeSurveyTask && (

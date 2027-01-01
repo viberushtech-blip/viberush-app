@@ -1,94 +1,34 @@
-import { ADMAVEN_SMARTLINK_URL, SPONSORED_DIRECT_URL } from '../types';
+export const NO_VIDEO_AD_MESSAGE =
+  'No hay anuncios de video disponibles en este momento, intenta en unos segundos';
 
-export const ADCASH_SCRIPT_SRC = 'https://acscdn.com/script/aclib.js';
-export const ADCASH_ZONE_ID = 's5soslfana';
+const NATIVE_VIDEO_TIMEOUT_MS = 10000;
 
-export const ROTATING_SMARTLINKS = [
-  SPONSORED_DIRECT_URL, // Monetag: https://uplcm.com/4/12608658
-  ADMAVEN_SMARTLINK_URL, // AdMaven: https://dnotknowhate.com?Of3jJ=1744769
-] as const;
-
-const SMARTLINK_INDEX_KEY = 'vr_smartlink_idx';
-let memorySmartlinkIndex = 0;
-let adCashSessionToken = 0;
-
-interface AdCashWindow extends Window {
-  aclib?: {
-    runAutoTag?: (opts: { zoneId: string }) => void;
-  };
+interface AndroidAdsBridge {
+  showRewardedAd?: () => void;
+  showStartIoRewarded?: () => void;
+  showUnityRewarded?: () => void;
 }
 
-/**
- * Alternates between Monetag and AdMaven smartlinks on every click
- * to maximize unique-click eCPM. Persists index in localStorage.
- */
-export function getNextSmartlinkUrl(): string {
-  let idx = memorySmartlinkIndex;
-  try {
-    const stored = Number(window.localStorage.getItem(SMARTLINK_INDEX_KEY));
-    if (Number.isInteger(stored) && stored >= 0) {
-      idx = stored;
-    }
-    const nextIdx = (idx + 1) % ROTATING_SMARTLINKS.length;
-    memorySmartlinkIndex = nextIdx;
-    window.localStorage.setItem(SMARTLINK_INDEX_KEY, String(nextIdx));
-  } catch {
-    memorySmartlinkIndex = (idx + 1) % ROTATING_SMARTLINKS.length;
+function getAndroidAdsBridge(): AndroidAdsBridge | null {
+  if (typeof window === 'undefined') return null;
+  const win = window as unknown as Record<string, unknown>;
+  if (typeof win.AndroidAds === 'object' && win.AndroidAds !== null) {
+    return win.AndroidAds as AndroidAdsBridge;
   }
-  return ROTATING_SMARTLINKS[idx % ROTATING_SMARTLINKS.length];
+  return null;
+}
+
+export function hasNativeRewardedBridge(): boolean {
+  const bridge = getAndroidAdsBridge();
+  return Boolean(bridge && typeof bridge.showRewardedAd === 'function');
 }
 
 /**
- * Builds an isolated HTML document containing AdCash AutoTag (s5soslfana)
- * so each ad step runs inside its own keyed <iframe> and NEVER mutates
- * React's DOM tree (prevents NotFoundError: removeChild crashes).
- */
-export function buildAdCashIframeSrcDoc(): string {
-  return `<!doctype html>
-<html lang="es">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1" />
-  <style>
-    html, body {
-      margin: 0;
-      padding: 0;
-      width: 100%;
-      height: 100%;
-      overflow: hidden;
-      background: transparent;
-    }
-  </style>
-</head>
-<body>
-  <script id="aclib" type="text/javascript" src="${ADCASH_SCRIPT_SRC}"></script>
-  <script type="text/javascript">
-    (function () {
-      function boot() {
-        try {
-          if (window.aclib && typeof window.aclib.runAutoTag === 'function') {
-            window.aclib.runAutoTag({ zoneId: '${ADCASH_ZONE_ID}' });
-          }
-        } catch (e) {}
-      }
-      boot();
-      var s = document.getElementById('aclib');
-      if (s) s.addEventListener('load', boot);
-    })();
-  </script>
-</body>
-</html>`;
-}
-
-/**
- * Safely removes any external AdCash nodes OUTSIDE React's #root subtree
- * using explicit parentNode.removeChild inside try/catch so React reconciliation
- * can never hit NotFoundError: removeChild.
+ * Safely removes any stray external AdCash nodes OUTSIDE React's #root subtree
+ * so nothing leaks onto screens without risking NotFoundError: removeChild.
  */
 export function cleanupAdCash(): void {
-  adCashSessionToken += 1;
   if (typeof document === 'undefined') return;
-
   const rootEl = document.getElementById('root');
   const selectors = [
     'script[data-vr-adcash="true"]',
@@ -100,11 +40,9 @@ export function cleanupAdCash(): void {
     '.ac-slider',
     '[data-adcash]',
   ];
-
   try {
     for (const sel of selectors) {
-      const nodes = document.querySelectorAll(sel);
-      nodes.forEach((node) => {
+      document.querySelectorAll(sel).forEach((node) => {
         try {
           if (rootEl && rootEl.contains(node)) return;
           if (node.parentNode) {
@@ -116,98 +54,29 @@ export function cleanupAdCash(): void {
       });
     }
   } catch {
-    // Ignore DOM cleanup edge cases
-  }
-
-  try {
-    const win = window as AdCashWindow;
-    delete win.aclib;
-  } catch {
-    try {
-      (window as AdCashWindow).aclib = undefined;
-    } catch {
-      // ignore
-    }
+    // Ignore cleanup errors
   }
 }
 
 /**
- * Legacy helper kept safe: never mutates React-managed containers.
- * Only appends to document.body outside #root and removes with parentNode check.
+ * Plays a 100% in-app native fullscreen rewarded video (Start.io 200791534 / Unity Ads 800574141).
+ * NEVER opens Chrome, Browser.open, window.open, or any external website.
+ * Immediately pauses background YouTube Shorts and notifies onRewarded only when
+ * the native SDK emits `nativeVideoRewarded` (or legacy `unityAdRewarded`).
  */
-export function injectAdCashAutoTag(): () => void {
-  if (typeof document === 'undefined' || typeof window === 'undefined') {
-    return () => {};
-  }
-
-  cleanupAdCash();
-  const token = adCashSessionToken;
-
-  try {
-    const script = document.createElement('script');
-    script.id = 'aclib-reward';
-    script.type = 'text/javascript';
-    script.src = ADCASH_SCRIPT_SRC;
-    script.async = true;
-    script.dataset.vrAdcash = 'true';
-
-    script.onload = () => {
-      if (token !== adCashSessionToken) return;
-      try {
-        const win = window as AdCashWindow;
-        if (win.aclib && typeof win.aclib.runAutoTag === 'function') {
-          win.aclib.runAutoTag({ zoneId: ADCASH_ZONE_ID });
-        }
-      } catch {
-        // Ignore third-party ad script runtime errors
-      }
-    };
-
-    document.body.appendChild(script);
-  } catch {
-    // Ignore script injection errors
-  }
-
-  return () => {
-    if (token === adCashSessionToken) {
-      cleanupAdCash();
-    }
-  };
-}
-
-export const AD_VERIFY_SECONDS = 10;
-export const AD_1_MONETAG_URL = SPONSORED_DIRECT_URL; // https://uplcm.com/4/12608658
-export const AD_2_ADMAVEN_URL = ADMAVEN_SMARTLINK_URL; // https://dnotknowhate.com?Of3jJ=1744769
-export const NATIVE_INVENTORY_TIMEOUT_MS = 6000;
-
-export function hasNativeRewardedBridge(): boolean {
-  const androidAds = getAndroidAdsBridge();
-  return Boolean(androidAds && typeof androidAds.showRewardedAd === 'function');
-}
-
-function getAndroidAdsBridge(): Record<string, unknown> | null {
-  const win = typeof window !== 'undefined' ? (window as unknown as Record<string, unknown>) : null;
-  return win && typeof win.AndroidAds === 'object' && win.AndroidAds !== null
-    ? (win.AndroidAds as Record<string, unknown>)
-    : null;
-}
-
-/**
- * Runs the native fullscreen rewarded video waterfall (Start.io 200791534 -> Unity Ads 800574141).
- * Calls onCompleted when a real video finishes, or onFallback if unavailable/no fill/closed early.
- */
-export function runNativeRewardedStep1(options: {
-  timeoutMs?: number;
+export function playNativeRewardedAd(options: {
   onStarted?: () => void;
-  onCompleted: () => void;
-  onFallback: () => void;
+  onRewarded: () => void | Promise<void>;
+  onUnavailable: (message: string) => void;
 }): () => void {
   cleanupAdCash();
-  const androidAds = getAndroidAdsBridge();
-  const timeoutMs = options.timeoutMs ?? NATIVE_INVENTORY_TIMEOUT_MS;
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('vr:pause-shorts'));
+  }
 
-  if (!androidAds || typeof androidAds.showRewardedAd !== 'function') {
-    options.onFallback();
+  const bridge = getAndroidAdsBridge();
+  if (!bridge || typeof bridge.showRewardedAd !== 'function') {
+    options.onUnavailable(NO_VIDEO_AD_MESSAGE);
     return () => {};
   }
 
@@ -215,9 +84,12 @@ export function runNativeRewardedStep1(options: {
   let started = false;
 
   const cleanup = () => {
+    window.removeEventListener('nativeVideoStarted', handleStarted);
     window.removeEventListener('unityAdStarted', handleStarted);
+    window.removeEventListener('nativeVideoRewarded', handleRewarded);
     window.removeEventListener('unityAdRewarded', handleRewarded);
-    window.removeEventListener('unityAdFallback', handleFallback);
+    window.removeEventListener('nativeVideoUnavailable', handleUnavailable);
+    window.removeEventListener('unityAdFallback', handleUnavailable);
     window.clearTimeout(timer);
   };
 
@@ -232,42 +104,37 @@ export function runNativeRewardedStep1(options: {
     if (handled) return;
     handled = true;
     cleanup();
-    options.onCompleted();
+    void options.onRewarded();
   };
 
-  const handleFallback = () => {
+  const handleUnavailable = () => {
     if (handled) return;
     handled = true;
     cleanup();
-    options.onFallback();
+    options.onUnavailable(NO_VIDEO_AD_MESSAGE);
   };
 
   const timer = window.setTimeout(() => {
     if (!handled && !started) {
-      handleFallback();
+      handleUnavailable();
     }
-  }, timeoutMs);
+  }, NATIVE_VIDEO_TIMEOUT_MS);
 
+  window.addEventListener('nativeVideoStarted', handleStarted);
   window.addEventListener('unityAdStarted', handleStarted);
+  window.addEventListener('nativeVideoRewarded', handleRewarded);
   window.addEventListener('unityAdRewarded', handleRewarded);
-  window.addEventListener('unityAdFallback', handleFallback);
+  window.addEventListener('nativeVideoUnavailable', handleUnavailable);
+  window.addEventListener('unityAdFallback', handleUnavailable);
 
   try {
-    (androidAds.showRewardedAd as () => void).call(androidAds);
+    bridge.showRewardedAd();
   } catch {
-    handleFallback();
+    handleUnavailable();
   }
 
   return () => {
     handled = true;
     cleanup();
   };
-}
-
-export function showNativeOrFallbackAd(options: {
-  onRewarded: () => void;
-  fallbackOpenModal: (smartlinkUrl: string) => void;
-}) {
-  cleanupAdCash();
-  options.fallbackOpenModal(getNextSmartlinkUrl());
 }
