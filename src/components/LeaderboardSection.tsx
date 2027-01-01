@@ -85,10 +85,10 @@ export function LeaderboardSection({
         <div className="p-8 text-center">
           <Trophy className="mx-auto h-8 w-8 text-slate-300 dark:text-slate-600" />
           <p className="mt-2 text-sm font-semibold text-slate-700 dark:text-slate-200">
-            {loading ? 'Cargando ranking en vivo...' : 'El ranking se activará al ejecutar supabase/schema.sql'}
+            {loading ? 'Cargando ranking en vivo...' : 'Aún no hay ganadores registrados en este ciclo'}
           </p>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            Asegúrate de tener creada la función RPC <code className="font-mono">obtener_ranking_usuarios()</code>.
+            Mira Shorts y completa tareas para aparecer en el podio en tiempo real.
           </p>
         </div>
       ) : (

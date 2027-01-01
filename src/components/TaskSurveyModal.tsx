@@ -46,12 +46,12 @@ export function SurveyModal({ rewardPoints, submitting, onClose, onSubmit }: Sur
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-0 pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)] backdrop-blur-sm sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex max-w-full items-end justify-center overflow-x-hidden bg-black/75 p-0 pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)] backdrop-blur-sm sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label="Encuesta rápida del día"
     >
-      <div className="animate-slide-up max-h-[88dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-800 dark:bg-[#131720] sm:rounded-2xl sm:p-6">
+      <div className="animate-slide-up max-h-[88dvh] w-full max-w-lg overflow-x-hidden overflow-y-auto rounded-t-3xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-800 dark:bg-[#131720] sm:rounded-2xl sm:p-6">
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="flex items-center gap-1.5 text-xs font-semibold text-rose-600 dark:text-rose-400">
@@ -167,12 +167,12 @@ export function ProfileVerifyModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 px-4 pt-[max(1rem,env(safe-area-inset-top,0px))] pb-[max(1rem,env(safe-area-inset-bottom,0px))] backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex max-w-full items-center justify-center overflow-x-hidden bg-black/75 px-4 pt-[max(1rem,env(safe-area-inset-top,0px))] pb-[max(1rem,env(safe-area-inset-bottom,0px))] backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-label="Verificar seguridad de tu perfil"
     >
-      <div className="animate-slide-up w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-[#131720]">
+      <div className="animate-slide-up w-full max-w-md overflow-x-hidden rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-[#131720]">
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="flex items-center gap-1.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400">

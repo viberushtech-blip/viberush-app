@@ -137,13 +137,13 @@ export function NewUserBonusModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-0 pt-[env(safe-area-inset-top,0px)] backdrop-blur-sm sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex max-w-full items-end justify-center overflow-x-hidden bg-black/75 p-0 pt-[env(safe-area-inset-top,0px)] backdrop-blur-sm sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="new-user-bonus-title"
     >
       {/* Screenshot 1 visual clone: vibrant electric blue-violet fading into soft periwinkle */}
-      <div className="animate-slide-up relative max-h-[95vh] w-full max-w-[460px] overflow-y-auto rounded-t-[28px] bg-gradient-to-b from-[#1D2BFF] via-[#7A8BFF] via-[42%] to-[#DBE6FF] pb-[env(safe-area-inset-bottom,0px)] shadow-2xl sm:rounded-[30px]">
+      <div className="animate-slide-up relative max-h-[95vh] w-full max-w-[460px] overflow-x-hidden overflow-y-auto rounded-t-[28px] bg-gradient-to-b from-[#1D2BFF] via-[#7A8BFF] via-[42%] to-[#DBE6FF] pb-[env(safe-area-inset-bottom,0px)] shadow-2xl sm:rounded-[30px]">
         {/* Ambient luminous clouds behind piggy bank */}
         <div
           aria-hidden="true"
@@ -240,78 +240,80 @@ export function NewUserBonusModal({
 
         {/* Lower Soft Periwinkle Body with Two White Rounded Cards */}
         <div className="space-y-4 px-4 pb-6 pt-3">
-          {/* Card 1: 3 Pink Envelope Phase Boxes connected by >> + Live Countdown */}
-          <section className="rounded-3xl bg-white p-4 shadow-[0_8px_24px_rgba(79,70,229,0.1)]">
-            <div className="grid grid-cols-[1fr_auto_1fr_auto_1fr] items-center gap-1.5 sm:gap-2">
+          {/* Card 1: 3 Pink Envelope Phase Boxes connected by compact arrows + Live Countdown */}
+          <section className="w-full max-w-full overflow-hidden rounded-3xl bg-white p-3 shadow-[0_8px_24px_rgba(79,70,229,0.1)] sm:p-4">
+            <div className="grid w-full grid-cols-3 gap-1.5">
               {PIGGY_BANK_PHASES.map((phase, idx) => {
                 const isCompleted = currentPhaseNumber > phase.fase;
                 const isActive = !allPhasesDone && currentPhaseNumber === phase.fase;
                 const isLocked = currentPhaseNumber < phase.fase;
 
                 return (
-                  <div key={phase.fase} className="contents">
-                    <div
-                      className={`relative flex min-h-[98px] flex-col items-center justify-between overflow-visible rounded-2xl px-1.5 py-2 text-center transition-all ${
-                        isActive
-                          ? 'bg-gradient-to-b from-[#FF2A62] via-[#FF4D77] to-[#FF7B93] text-white shadow-md shadow-rose-500/25'
-                          : isCompleted
-                            ? 'bg-gradient-to-b from-emerald-500 to-teal-500 text-white shadow-sm'
-                            : 'bg-gradient-to-b from-[#FF4F79]/90 via-[#FF6F8F]/90 to-[#FF8EA5]/90 text-white/95'
-                      }`}
+                  <div
+                    key={phase.fase}
+                    className={`relative flex min-h-[96px] min-w-0 flex-col items-center justify-between overflow-visible rounded-2xl px-1.5 py-2 text-center transition-all ${
+                      isActive
+                        ? 'bg-gradient-to-b from-[#FF2A62] via-[#FF4D77] to-[#FF7B93] text-white shadow-md shadow-rose-500/25'
+                        : isCompleted
+                          ? 'bg-gradient-to-b from-emerald-500 to-teal-500 text-white shadow-sm'
+                          : 'bg-gradient-to-b from-[#FF4F79]/90 via-[#FF6F8F]/90 to-[#FF8EA5]/90 text-white/95'
+                    }`}
+                  >
+                    {/* Curved golden ribbon smile across envelope card */}
+                    <svg
+                      viewBox="0 0 100 18"
+                      preserveAspectRatio="none"
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-x-0 top-[36%] h-4 w-full"
                     >
-                      {/* Curved golden ribbon smile across envelope card */}
-                      <svg
-                        viewBox="0 0 100 18"
-                        preserveAspectRatio="none"
-                        aria-hidden="true"
-                        className="pointer-events-none absolute inset-x-0 top-[36%] h-4 w-full"
-                      >
-                        <path
-                          d="M0 2 Q50 18 100 2"
-                          fill="none"
-                          stroke={isCompleted ? '#A7F3D0' : '#FDE047'}
-                          strokeWidth="3.2"
-                          strokeOpacity="0.88"
-                        />
-                      </svg>
-
-                      {/* Top-right red circular padlock badge (green check when done) */}
-                      {isLocked && (
-                        <span className="absolute -right-1.5 -top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-[#FF1F5A] text-white shadow-sm ring-2 ring-white">
-                          <Lock className="h-3 w-3" strokeWidth={2.6} />
-                        </span>
-                      )}
-                      {isCompleted && (
-                        <span className="absolute -right-1.5 -top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-emerald-500 text-white shadow-sm ring-2 ring-white">
-                          <Check className="h-3.5 w-3.5" strokeWidth={3} />
-                        </span>
-                      )}
-
-                      <span className="relative font-mono text-xl font-black leading-none tracking-tight tabular-nums sm:text-[22px]">
-                        $ {phase.usd}
-                      </span>
-                      <div className="relative flex flex-col items-center gap-0.5 leading-tight">
-                        <span className="whitespace-nowrap text-[10px] font-bold tracking-tight text-white/95 sm:text-[11px]">
-                          {isCompleted
-                            ? 'Acreditada'
-                            : isActive
-                              ? completedCount === 3
-                                ? '¡Lista!'
-                                : 'En progreso'
-                              : `Fase ${phase.fase}`}
-                        </span>
-                        <span className="whitespace-nowrap rounded-full bg-white/20 px-1.5 py-0.5 font-mono text-[9px] font-extrabold tabular-nums text-white sm:text-[10px]">
-                          {formatPoints(phase.points)} pts
-                        </span>
-                      </div>
-                    </div>
-
-                    {idx < PIGGY_BANK_PHASES.length - 1 && (
-                      <ChevronsRight
-                        className="h-4 w-4 shrink-0 text-rose-400"
-                        aria-hidden="true"
+                      <path
+                        d="M0 2 Q50 18 100 2"
+                        fill="none"
+                        stroke={isCompleted ? '#A7F3D0' : '#FDE047'}
+                        strokeWidth="3.2"
+                        strokeOpacity="0.88"
                       />
+                    </svg>
+
+                    {/* Top-right red circular padlock badge (green check when done) */}
+                    {isLocked && (
+                      <span className="absolute -right-1 -top-1.5 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-[#FF1F5A] text-white shadow-sm ring-2 ring-white sm:h-6 sm:w-6">
+                        <Lock className="h-2.5 w-2.5 sm:h-3 sm:w-3" strokeWidth={2.6} />
+                      </span>
                     )}
+                    {isCompleted && (
+                      <span className="absolute -right-1 -top-1.5 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500 text-white shadow-sm ring-2 ring-white sm:h-6 sm:w-6">
+                        <Check className="h-3 w-3 sm:h-3.5 sm:w-3.5" strokeWidth={3} />
+                      </span>
+                    )}
+
+                    {/* Compact connector arrow overlaid across the gap without overflowing */}
+                    {idx < PIGGY_BANK_PHASES.length - 1 && (
+                      <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute -right-[10px] top-1/2 z-20 flex h-4 w-4 -translate-y-1/2 items-center justify-center rounded-full bg-white text-rose-500 shadow-sm ring-1 ring-rose-100"
+                      >
+                        <ChevronsRight className="h-3 w-3" />
+                      </span>
+                    )}
+
+                    <span className="relative font-mono text-lg font-black leading-none tracking-tight tabular-nums sm:text-[22px]">
+                      ${phase.usd}
+                    </span>
+                    <div className="relative flex w-full min-w-0 flex-col items-center gap-0.5 leading-tight">
+                      <span className="max-w-full truncate text-[9.5px] font-bold tracking-tight text-white/95 sm:text-[11px]">
+                        {isCompleted
+                          ? 'Acreditada'
+                          : isActive
+                            ? completedCount === 3
+                              ? '¡Lista!'
+                              : 'En progreso'
+                            : `Fase ${phase.fase}`}
+                      </span>
+                      <span className="max-w-full truncate rounded-full bg-white/20 px-1 py-0.5 font-mono text-[8.5px] font-extrabold leading-none tabular-nums text-white sm:px-1.5 sm:text-[10px]">
+                        {formatPoints(phase.points)} pts
+                      </span>
+                    </div>
                   </div>
                 );
               })}
@@ -487,7 +489,7 @@ export function NewUserBonusModal({
                 </div>
 
                 {/* Task 3: Offers or Referrals */}
-                <div className="flex items-center justify-between gap-3 py-3.5 pb-1">
+                <div className="flex flex-wrap items-center justify-between gap-2.5 py-3.5 pb-1 sm:flex-nowrap sm:gap-3">
                   <div className="flex min-w-0 flex-1 items-center gap-3">
                     <span
                       className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${
@@ -526,14 +528,14 @@ export function NewUserBonusModal({
                       Verificado
                     </span>
                   ) : (
-                    <div className="flex shrink-0 items-center gap-1">
+                    <div className="flex w-full shrink-0 items-center justify-end gap-1.5 sm:w-auto">
                       <button
                         type="button"
                         onClick={() => {
                           onClose();
                           onGoInvite();
                         }}
-                        className="h-9 whitespace-nowrap rounded-full border border-slate-200 px-2.5 text-[11px] font-bold text-slate-700 hover:bg-slate-50"
+                        className="h-9 whitespace-nowrap rounded-full border border-slate-200 px-3 text-[11px] font-bold text-slate-700 hover:bg-slate-50"
                       >
                         Invitar
                       </button>

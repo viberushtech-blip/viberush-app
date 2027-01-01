@@ -548,23 +548,23 @@ export function ShortsFeed({
   );
 
   return (
-    <div className="relative flex h-[calc(100dvh-64px-env(safe-area-inset-bottom,0px))] w-full flex-col overflow-hidden bg-black text-white lg:h-screen lg:flex-row">
+    <div className="relative flex h-[calc(100dvh-64px-env(safe-area-inset-bottom,0px))] w-full max-w-full flex-col overflow-hidden bg-black text-white lg:h-screen lg:flex-row">
       {/* Full-Screen Video Feed Area (edge-to-edge on mobile, TikTok / Reel Rush style) */}
-      <div className="relative flex h-full min-w-0 flex-1 overflow-hidden bg-black">
-        {/* Floating Translucent Top Bar OVER the video */}
-        <header className="pointer-events-none absolute inset-x-0 top-0 z-30 bg-gradient-to-b from-black/80 via-black/45 to-transparent px-3 pt-[max(0.625rem,env(safe-area-inset-top,0px))] pb-4">
-          <div className="pointer-events-auto">
+      <div className="relative flex h-full min-w-0 max-w-full flex-1 overflow-hidden bg-black">
+        {/* Floating Translucent Top Bar OVER the video with crisp dark top gradient */}
+        <header className="pointer-events-none absolute inset-x-0 top-0 z-30 bg-gradient-to-b from-black/80 via-black/55 to-transparent px-3 pb-5 pt-[max(0.625rem,env(safe-area-inset-top,0px))]">
+          <div className="pointer-events-auto min-w-0 max-w-full">
             {/* Mobile compact brand + balance + quick controls */}
             <div className="mb-2 flex items-center justify-between gap-2 lg:hidden">
-              <span className="whitespace-nowrap text-base font-extrabold tracking-tight text-white drop-shadow">
+              <span className="whitespace-nowrap text-base font-extrabold tracking-tight text-white drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
                 Vibe<span className="text-rose-500">Rush</span>
               </span>
 
-              <div className="flex items-center gap-1.5">
+              <div className="flex shrink-0 items-center gap-1.5">
                 <button
                   type="button"
                   onClick={onGoWithdraw}
-                  className="flex h-8 items-center gap-1.5 rounded-full bg-black/50 px-3 font-mono text-xs font-semibold tabular-nums text-white ring-1 ring-white/15 backdrop-blur-md transition-colors hover:bg-black/70"
+                  className="flex h-8 items-center gap-1 rounded-full bg-black/65 px-2.5 font-mono text-xs font-semibold tabular-nums text-white shadow-sm ring-1 ring-white/25 backdrop-blur-md transition-colors hover:bg-black/80"
                 >
                   <CoinIcon className="h-3.5 w-3.5 shrink-0" />
                   <span>{formatPoints(profile.puntos)}</span>
@@ -577,7 +577,7 @@ export function ShortsFeed({
                   type="button"
                   onClick={() => setActivityOpen(true)}
                   aria-label="Ver historial y retiros"
-                  className="flex h-8 w-8 items-center justify-center rounded-full bg-black/50 text-slate-100 ring-1 ring-white/15 backdrop-blur-md hover:bg-black/70"
+                  className="flex h-8 w-8 items-center justify-center rounded-full bg-black/65 text-white shadow-sm ring-1 ring-white/25 backdrop-blur-md hover:bg-black/80"
                 >
                   <History className="h-4 w-4" />
                 </button>
@@ -587,7 +587,7 @@ export function ShortsFeed({
                     type="button"
                     onClick={onOpenAdmin}
                     aria-label="Panel de Administración"
-                    className="flex h-8 w-8 items-center justify-center rounded-full bg-rose-600/70 text-white backdrop-blur-md hover:bg-rose-600"
+                    className="flex h-8 w-8 items-center justify-center rounded-full bg-rose-600 text-white shadow-sm ring-1 ring-white/25 backdrop-blur-md hover:bg-rose-500"
                   >
                     <Shield className="h-4 w-4" />
                   </button>
@@ -597,66 +597,76 @@ export function ShortsFeed({
                   type="button"
                   onClick={onToggleTheme}
                   aria-label={darkMode ? 'Modo claro' : 'Modo oscuro'}
-                  className="flex h-8 w-8 items-center justify-center rounded-full bg-black/50 text-slate-100 ring-1 ring-white/15 backdrop-blur-md hover:bg-black/70"
+                  className="flex h-8 w-8 items-center justify-center rounded-full bg-black/65 text-white shadow-sm ring-1 ring-white/25 backdrop-blur-md hover:bg-black/80"
                 >
                   {darkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
                 </button>
               </div>
             </div>
 
-            {/* Swipeable Category Pills + Quick Bono/Ranking Actions */}
-            <div className="flex items-center gap-2">
-              <div
-                role="tablist"
-                aria-label="Categorías de Shorts"
-                className="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto pb-0.5"
+            {/* High-contrast quick action pills + swipeable category pills */}
+            <div className="mb-1.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+              <button
+                type="button"
+                onClick={onGoEarn}
+                className="flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-rose-600 px-2.5 text-[10.5px] font-extrabold text-white shadow-sm ring-1 ring-white/25 hover:bg-rose-500"
               >
-                {SHORT_CATEGORIES.map((cat) => {
-                  const active = cat.id === category;
-                  return (
-                    <button
-                      key={cat.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={active}
-                      onClick={() => setCategory(cat.id)}
-                      className={`h-7 shrink-0 whitespace-nowrap rounded-full px-3 text-[11px] font-bold backdrop-blur-md transition-colors ${
-                        active
-                          ? 'bg-rose-600 text-white shadow-sm'
-                          : 'bg-black/45 text-white/90 ring-1 ring-white/15 hover:bg-black/65'
-                      }`}
-                    >
-                      {cat.label}
-                    </button>
-                  );
-                })}
-                <button
-                  type="button"
-                  onClick={() => void loadCategory(category, { forceRefresh: true })}
-                  disabled={loading}
-                  aria-label="Actualizar Shorts"
-                  title="Actualizar feed"
-                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-black/45 text-white ring-1 ring-white/15 backdrop-blur-md hover:bg-black/65 disabled:opacity-50"
-                >
-                  <RefreshCw className={`h-3 w-3 ${loading ? 'animate-spin' : ''}`} />
-                </button>
-              </div>
-
+                <Gift className="h-3 w-3 shrink-0" />
+                Bonos
+              </button>
               <button
                 type="button"
                 onClick={onGoRanking}
                 aria-label="Ver Ranking en Vivo"
-                className="flex h-7 shrink-0 items-center gap-1 rounded-full bg-amber-500/85 px-2.5 text-[10px] font-extrabold text-slate-950 backdrop-blur-md hover:bg-amber-400"
+                className="flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-amber-400 px-2.5 text-[10.5px] font-extrabold text-slate-950 shadow-sm ring-1 ring-white/30 hover:bg-amber-300"
               >
-                <Trophy className="h-3 w-3" />
+                <Trophy className="h-3 w-3 shrink-0" />
                 Ranking
               </button>
               <button
                 type="button"
-                onClick={onGoEarn}
-                className="hidden h-7 shrink-0 items-center rounded-full bg-rose-600/90 px-2.5 text-[10px] font-extrabold text-white backdrop-blur-md hover:bg-rose-500 sm:flex"
+                onClick={onGoOfferwall}
+                className="flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-black/65 px-2.5 text-[10.5px] font-extrabold text-white shadow-sm ring-1 ring-white/25 backdrop-blur-md hover:bg-black/80"
               >
-                Bono
+                <Sparkles className="h-3 w-3 shrink-0 text-emerald-300" />
+                Más tareas
+              </button>
+            </div>
+
+            {/* Swipeable Category Pills */}
+            <div
+              role="tablist"
+              aria-label="Categorías de Shorts"
+              className="no-scrollbar flex min-w-0 max-w-full items-center gap-1.5 overflow-x-auto pb-0.5"
+            >
+              {SHORT_CATEGORIES.map((cat) => {
+                const active = cat.id === category;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setCategory(cat.id)}
+                    className={`h-7 shrink-0 whitespace-nowrap rounded-full px-3 text-[11px] font-bold backdrop-blur-md transition-colors ${
+                      active
+                        ? 'bg-white text-slate-950 shadow-sm'
+                        : 'bg-black/60 text-white ring-1 ring-white/20 hover:bg-black/80'
+                    }`}
+                  >
+                    {cat.label}
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                onClick={() => void loadCategory(category, { forceRefresh: true })}
+                disabled={loading}
+                aria-label="Actualizar Shorts"
+                title="Actualizar feed"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-black/60 text-white ring-1 ring-white/20 backdrop-blur-md hover:bg-black/80 disabled:opacity-50"
+              >
+                <RefreshCw className={`h-3 w-3 ${loading ? 'animate-spin' : ''}`} />
               </button>
             </div>
           </div>
@@ -664,7 +674,7 @@ export function ShortsFeed({
 
         {/* Top-left floating dark circular reward ring widget */}
         {activeVideo && (
-          <div className="pointer-events-none absolute left-3 top-[max(6.25rem,calc(env(safe-area-inset-top,0px)+5.5rem))] z-20 flex flex-col items-center lg:left-5 lg:top-20">
+          <div className="pointer-events-none absolute left-3 top-[max(7.75rem,calc(env(safe-area-inset-top,0px)+7.25rem))] z-20 flex flex-col items-center lg:left-5 lg:top-24">
                 <button
                   type="button"
                   onClick={() => {
@@ -812,7 +822,7 @@ export function ShortsFeed({
                   No se pudieron cargar Shorts en esta categoría
                 </p>
                 <p className="max-w-xs text-xs leading-relaxed text-slate-400">
-                  {feedError || 'Verifica la YouTube Data API Key desde el Panel Admin.'}
+                  {feedError || 'No hay videos disponibles en esta categoría por ahora. Toca Reintentar.'}
                 </p>
                 <button
                   type="button"
@@ -858,7 +868,7 @@ export function ShortsFeed({
                           key={video.videoId}
                           src={embedUrl}
                           title={video.title}
-                          className="h-full w-full scale-[1.18] border-0"
+                          className="h-full w-full origin-center scale-[1.05] border-0"
                           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                           allowFullScreen
                           referrerPolicy="strict-origin-when-cross-origin"
@@ -886,8 +896,14 @@ export function ShortsFeed({
                         </button>
                       )}
 
-                      {/* Floating bottom title & channel scrim directly over the full-screen video */}
-                      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-black/85 via-black/45 to-transparent px-4 pb-5 pt-16 pr-20">
+                      {/* Deep bottom black gradient scrim covering YouTube's native lower chrome cleanly */}
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-36 bg-gradient-to-t from-black via-black/80 to-transparent"
+                      />
+
+                      {/* Floating bottom title & channel directly over the scrim */}
+                      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 px-4 pb-5 pr-20">
                         <div className="flex items-center gap-2">
                           <p className="line-clamp-2 text-sm font-extrabold leading-snug text-white drop-shadow">
                             {video.title}
@@ -898,7 +914,7 @@ export function ShortsFeed({
                             </span>
                           )}
                         </div>
-                        <p className="mt-1 truncate text-xs font-medium text-white/80 drop-shadow">
+                        <p className="mt-1 truncate text-xs font-medium text-white/85 drop-shadow">
                           @{video.channelTitle} · #{activeCategoryDef.label}
                         </p>
                       </div>
@@ -1108,12 +1124,12 @@ export function ShortsFeed({
       {/* Activity & Withdrawals Slide-up Drawer */}
       {activityOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)] backdrop-blur-sm sm:items-center sm:p-4"
+          className="fixed inset-0 z-50 flex max-w-full items-end justify-center overflow-x-hidden bg-black/70 pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)] backdrop-blur-sm sm:items-center sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-label="Historial de puntos y retiros"
         >
-          <div className="animate-slide-up max-h-[82dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-white/10 bg-[#131720] p-5 text-white sm:rounded-2xl">
+          <div className="animate-slide-up max-h-[82dvh] w-full max-w-lg overflow-x-hidden overflow-y-auto rounded-t-3xl border border-white/10 bg-[#131720] p-5 text-white sm:rounded-2xl">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-bold">Actividad y Retiros</h2>
               <button
@@ -1211,12 +1227,12 @@ export function ShortsFeed({
       {/* Floating Bonus Multiplier Card (shown when Short ring completes) */}
       {bonusVideo && !x2AdModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 px-4 pt-[max(1rem,env(safe-area-inset-top,0px))] pb-[max(1rem,env(safe-area-inset-bottom,0px))] backdrop-blur-sm sm:items-center"
+          className="fixed inset-0 z-50 flex max-w-full items-end justify-center overflow-x-hidden bg-black/75 px-4 pt-[max(1rem,env(safe-area-inset-top,0px))] pb-[max(1rem,env(safe-area-inset-bottom,0px))] backdrop-blur-sm sm:items-center"
           role="dialog"
           aria-modal="true"
           aria-label="Recompensa lista"
         >
-          <div className="animate-slide-up w-full max-w-sm rounded-3xl border border-amber-500/30 bg-[#131720] p-5 text-white shadow-2xl">
+          <div className="animate-slide-up w-full max-w-sm overflow-x-hidden rounded-3xl border border-amber-500/30 bg-[#131720] p-5 text-white shadow-2xl">
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-center gap-2 text-amber-400">
                 <Sparkles className="h-5 w-5" />

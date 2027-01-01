@@ -61,7 +61,7 @@ export function InAppAdModal({
 
   return (
     <div
-      className="fixed inset-0 z-[70] flex items-center justify-center bg-black/85 px-2 pt-[max(0.75rem,env(safe-area-inset-top,0px))] pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] backdrop-blur-sm sm:p-4"
+      className="fixed inset-0 z-[70] flex max-w-full items-center justify-center overflow-x-hidden bg-black/85 px-2 pt-[max(0.75rem,env(safe-area-inset-top,0px))] pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] backdrop-blur-sm sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label={title}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { App as CapApp } from '@capacitor/app';
+import { App as CapacitorApp } from '@capacitor/app';
 import { Browser } from '@capacitor/browser';
 import { Capacitor } from '@capacitor/core';
 import { Session } from '@supabase/supabase-js';
@@ -156,7 +156,7 @@ export default function App() {
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
 
-    const backPromise = CapApp.addListener('backButton', () => {
+    const backPromise = CapacitorApp.addListener('backButton', () => {
       // Allow nested modals (InAppAdModal, Surveys, Shorts drawers) to intercept first
       const backEvent = new CustomEvent('vr:android-back', { cancelable: true });
       const notPrevented = window.dispatchEvent(backEvent);
@@ -184,14 +184,14 @@ export default function App() {
 
       const now = Date.now();
       if (now - lastBackPressRef.current < 2000) {
-        void CapApp.exitApp();
+        void CapacitorApp.exitApp();
       } else {
         lastBackPressRef.current = now;
         showToast('Presiona atrás otra vez para salir');
       }
     });
 
-    const urlPromise = CapApp.addListener('appUrlOpen', async ({ url }) => {
+    const urlPromise = CapacitorApp.addListener('appUrlOpen', async ({ url }) => {
       try {
         await Browser.close();
       } catch {
@@ -220,8 +220,8 @@ export default function App() {
     });
 
     return () => {
-      void backPromise.then((handle) => handle.remove());
-      void urlPromise.then((handle) => handle.remove());
+      void backPromise.then((handle) => handle.remove()).catch(() => {});
+      void urlPromise.then((handle) => handle.remove()).catch(() => {});
     };
   }, [showToast]);
 
@@ -372,14 +372,14 @@ export default function App() {
 
       if (pRes.error) {
         setProfileError(
-          'No se pudo cargar tu perfil. Asegúrate de ejecutar supabase/schema.sql en el SQL Editor de tu proyecto Supabase.'
+          'No se pudo cargar tu perfil en este momento. Inténtalo de nuevo en unos segundos.'
         );
         return;
       }
 
       if (!pRes.data) {
         setProfileError(
-          'Tu perfil aún no existe en la tabla perfiles. Verifica el trigger handle_new_user en supabase/schema.sql.'
+          'Estamos preparando tu perfil. Pulsa Reintentar en unos segundos.'
         );
         return;
       }
@@ -612,7 +612,7 @@ export default function App() {
       const { data, error } = await supabase.rpc('reclamar_recompensa', payload);
       if (error) {
         if (multiplier === 2 && error.message.toLowerCase().includes('reclamar_recompensa')) {
-          showToast('Actualiza supabase/schema.sql en Supabase para activar el bono x2.');
+          showToast('El bono x2 estará disponible muy pronto.');
         } else {
           showToast(error.message);
         }
@@ -697,7 +697,7 @@ export default function App() {
         }
         if (error) {
           if (multiplier === 2 && error.message.toLowerCase().includes('reclamar_recompensa')) {
-            showToast('Actualiza supabase/schema.sql en Supabase para activar el bono x2.');
+            showToast('El bono x2 estará disponible muy pronto.');
           } else {
             showToast(error.message);
           }
@@ -781,7 +781,7 @@ export default function App() {
       });
       if (error) {
         if (error.message.toLowerCase().includes('reclamar_cofre_tiempo')) {
-          showToast('Actualiza supabase/schema.sql en Supabase para habilitar reclamar_cofre_tiempo.');
+          showToast('Este cofre estará disponible muy pronto.');
         } else {
           showToast(error.message);
         }
@@ -861,7 +861,7 @@ export default function App() {
       const { data, error } = await supabase.rpc('reclamar_fase_alcancia');
       if (error) {
         if (error.message.toLowerCase().includes('reclamar_fase_alcancia')) {
-          showToast('Actualiza supabase/schema.sql en Supabase para activar la Alcancía de 3 Fases.');
+          showToast('La Alcancía estará disponible muy pronto.');
         } else {
           showToast(error.message);
         }
@@ -1020,7 +1020,7 @@ export default function App() {
   if (!authReady) {
     return (
       <>
-        <div className="pt-safe pb-safe flex min-h-screen items-center justify-center bg-[#F5F6F8] dark:bg-[#0B0D12]">
+        <div className="pt-safe pb-safe flex min-h-screen max-w-full items-center justify-center overflow-x-hidden bg-[#F5F6F8] dark:bg-[#0B0D12]">
           <div className="text-center">
             <p className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">
               Vibe<span className="text-rose-600 dark:text-rose-500">Rush</span>
@@ -1056,7 +1056,7 @@ export default function App() {
   if (!profile) {
     return (
       <>
-        <div className="pt-safe pb-safe flex min-h-screen items-center justify-center bg-[#F5F6F8] p-6 dark:bg-[#0B0D12]">
+        <div className="pt-safe pb-safe flex min-h-screen max-w-full items-center justify-center overflow-x-hidden bg-[#F5F6F8] p-6 dark:bg-[#0B0D12]">
           <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm dark:border-slate-800 dark:bg-[#131720]">
             <p className="text-xl font-extrabold text-slate-900 dark:text-white">
               Vibe<span className="text-rose-600 dark:text-rose-500">Rush</span>
@@ -1128,7 +1128,7 @@ export default function App() {
       (offersOrReferralsCount >= activePiggyPhase.offersOrReferralsTarget ? 1 : 0);
 
   return (
-    <div className="min-h-screen bg-[#F5F6F8] text-slate-900 dark:bg-[#0B0D12] dark:text-slate-50 lg:flex">
+    <div className="min-h-screen max-w-full overflow-x-hidden bg-[#F5F6F8] text-slate-900 dark:bg-[#0B0D12] dark:text-slate-50 lg:flex">
       {/* Desktop sidebar */}
       <aside className="hidden lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-64 lg:shrink-0 lg:flex-col lg:border-r lg:border-slate-200 lg:bg-white lg:p-5 dark:lg:border-slate-800 dark:lg:bg-[#131720]">
         <div className="flex items-center justify-between px-2">
