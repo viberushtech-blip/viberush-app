@@ -73,7 +73,7 @@ interface EarnScreenProps {
   onClaimStreak: (multiplier?: 1 | 2) => Promise<void>;
   onClaimTimeChest: (chest: ActiveTimeChest) => Promise<void>;
   onCompleteAd: () => Promise<void>;
-  onCompleteTask: (taskKey: string, title: string) => Promise<void>;
+  onCompleteTask: (taskKey: string, title: string, expectedPoints?: number) => Promise<void>;
   onRedeemReferral: (code: string) => Promise<boolean>;
   onGoShorts: () => void;
   onGoWithdraw: () => void;
@@ -195,9 +195,6 @@ export function EarnScreen({
   const currentMultiplier = STREAK_MULTIPLIERS[activeDayIndex] ?? 1;
   const nextClaimCountdown = formatCountdownToMidnight(nowMs);
 
-  const dailyAdLimit = Math.max(1, config.limite_anuncios_diario || 10);
-  const adsRemaining = Math.max(0, dailyAdLimit - adsWatchedToday);
-
   const usdBalance = pointsToUsd(profile.puntos, COINS_PER_USD);
   const referralCoinsEarned = referralsCount * REFERRAL_REWARD_POINTS;
 
@@ -263,7 +260,8 @@ export function EarnScreen({
       if (inAppAd.kind === 'streak_x2') {
         await onClaimStreak(2);
       } else if (inAppAd.kind === 'task' && inAppAd.taskKey && inAppAd.taskTitle) {
-        await onCompleteTask(inAppAd.taskKey, inAppAd.taskTitle);
+        const taskDef = tasks.find((t) => t.tarea_key === inAppAd.taskKey);
+        await onCompleteTask(inAppAd.taskKey, inAppAd.taskTitle, taskDef?.recompensa_puntos);
       } else {
         await onCompleteAd();
       }
@@ -271,21 +269,17 @@ export function EarnScreen({
       setAdCrediting(false);
       setInAppAd(null);
     }
-  }, [inAppAd, adCrediting, onClaimStreak, onCompleteAd, onCompleteTask]);
+  }, [inAppAd, adCrediting, onClaimStreak, onCompleteAd, onCompleteTask, tasks]);
 
   const handleStartAd = () => {
     if (profile.bloqueado) {
       onToast('Tu cuenta está bloqueada');
       return;
     }
-    if (adsRemaining <= 0) {
-      onToast('Alcanzaste el límite diario de videos y anuncios');
-      return;
-    }
     setInAppAd({
       url: SPONSORED_DIRECT_URL,
       title: 'Video recompensado',
-      rewardText: `+${formatPoints(AD_REWARD_POINTS)} pts`,
+      rewardText: `+${formatPoints(AD_REWARD_POINTS)} monedas`,
       kind: 'anuncio',
     });
   };
@@ -295,7 +289,6 @@ export function EarnScreen({
     showNativeOrFallbackAd({
       onRewarded: () => {
         void onClaimStreak(2);
-        onToast('¡Bono diario x2 acreditado con Unity Ads!');
       },
       fallbackOpenModal: () => {
         setInAppAd({
@@ -747,7 +740,13 @@ export function EarnScreen({
                         <button
                           type="button"
                           disabled={isBusy || profile.bloqueado}
-                          onClick={() => void onCompleteTask(task.tarea_key, task.titulo)}
+                          onClick={() =>
+                            void onCompleteTask(
+                              task.tarea_key,
+                              task.titulo,
+                              task.recompensa_puntos
+                            )
+                          }
                           className="flex h-9 min-w-[88px] items-center justify-center whitespace-nowrap rounded-full bg-emerald-600 px-4 text-xs font-extrabold text-white shadow-sm transition-colors hover:bg-emerald-700 disabled:opacity-60"
                         >
                           {isBusy ? '...' : 'Reclamar'}
@@ -815,7 +814,13 @@ export function EarnScreen({
                         <button
                           type="button"
                           disabled={isBusy || profile.bloqueado}
-                          onClick={() => void onCompleteTask(task.tarea_key, task.titulo)}
+                          onClick={() =>
+                            void onCompleteTask(
+                              task.tarea_key,
+                              task.titulo,
+                              task.recompensa_puntos
+                            )
+                          }
                           className="flex h-9 min-w-[88px] items-center justify-center whitespace-nowrap rounded-full bg-emerald-600 px-4 text-xs font-extrabold text-white shadow-sm transition-colors hover:bg-emerald-700 disabled:opacity-60"
                         >
                           {isBusy ? '...' : 'Reclamar'}
@@ -842,7 +847,13 @@ export function EarnScreen({
                       <button
                         type="button"
                         disabled={isBusy || profile.bloqueado}
-                        onClick={() => void onCompleteTask(task.tarea_key, task.titulo)}
+                        onClick={() =>
+                          void onCompleteTask(
+                            task.tarea_key,
+                            task.titulo,
+                            task.recompensa_puntos
+                          )
+                        }
                         className="flex h-9 min-w-[88px] items-center justify-center whitespace-nowrap rounded-full bg-emerald-600 px-4 text-xs font-extrabold text-white shadow-sm transition-colors hover:bg-emerald-700 disabled:opacity-60"
                       >
                         {isBusy ? '...' : 'Reclamar'}
@@ -977,46 +988,37 @@ export function EarnScreen({
                   automáticamente.
                 </p>
               </div>
-              <span className="shrink-0 font-mono text-xs font-semibold tabular-nums text-slate-600 dark:text-slate-300">
-                {adsWatchedToday}/{dailyAdLimit} hoy
+              <span className="shrink-0 font-mono text-xs font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
+                {adsWatchedToday} hoy
               </span>
             </div>
 
             <div className="mt-4">
               <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-                <span>Disponibles hoy</span>
-                <span className="font-mono font-semibold tabular-nums text-slate-800 dark:text-slate-200">
-                  {adsRemaining} restantes
+                <span>Disponibilidad</span>
+                <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                  Sin límite diario
                 </span>
               </div>
               <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
                 <div
-                  className="h-full rounded-full bg-gradient-to-r from-[#FF5F6D] to-[#E11D48] transition-all duration-300"
-                  style={{ width: `${Math.min(100, (adsWatchedToday / dailyAdLimit) * 100)}%` }}
+                  className="h-full w-full rounded-full bg-gradient-to-r from-[#FF5F6D] to-[#E11D48] transition-all duration-300"
                 />
               </div>
             </div>
           </div>
 
-          {adsRemaining > 0 && busyKey !== 'anuncio' && !profile.bloqueado ? (
-            <button
-              type="button"
-              onClick={handleStartAd}
-              className="mt-5 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-slate-900 px-5 text-sm font-bold text-white transition-colors hover:bg-slate-800 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-200"
-            >
-              <Play className="h-4 w-4" />
-              {`Ver anuncio 10s (+${AD_REWARD_POINTS} pts)`}
-            </button>
-          ) : (
-            <button
-              type="button"
-              disabled
-              className="mt-5 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-slate-900 px-5 text-sm font-bold text-white opacity-50 dark:bg-white dark:text-slate-900"
-            >
-              <Play className="h-4 w-4" />
-              {busyKey === 'anuncio' ? 'Acreditando...' : 'Límite diario alcanzado'}
-            </button>
-          )}
+          <button
+            type="button"
+            disabled={busyKey === 'anuncio' || profile.bloqueado}
+            onClick={handleStartAd}
+            className="mt-5 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-slate-900 px-5 text-sm font-bold text-white transition-colors hover:bg-slate-800 disabled:opacity-50 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-200"
+          >
+            <Play className="h-4 w-4" />
+            {busyKey === 'anuncio'
+              ? 'Acreditando...'
+              : `Ver anuncio 10s (+${formatPoints(AD_REWARD_POINTS)} monedas)`}
+          </button>
         </section>
       </div>
 
@@ -1256,7 +1258,11 @@ export function EarnScreen({
           submitting={busyKey === activeSurveyTask.tarea_key}
           onClose={() => setActiveSurveyTask(null)}
           onSubmit={async () => {
-            await onCompleteTask(activeSurveyTask.tarea_key, activeSurveyTask.titulo);
+            await onCompleteTask(
+              activeSurveyTask.tarea_key,
+              activeSurveyTask.titulo,
+              activeSurveyTask.recompensa_puntos
+            );
             setActiveSurveyTask(null);
           }}
         />
@@ -1270,7 +1276,11 @@ export function EarnScreen({
           submitting={busyKey === activeProfileTask.tarea_key}
           onClose={() => setActiveProfileTask(null)}
           onSubmit={async () => {
-            await onCompleteTask(activeProfileTask.tarea_key, activeProfileTask.titulo);
+            await onCompleteTask(
+              activeProfileTask.tarea_key,
+              activeProfileTask.titulo,
+              activeProfileTask.recompensa_puntos
+            );
             setActiveProfileTask(null);
           }}
         />

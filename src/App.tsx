@@ -5,6 +5,7 @@ import { Capacitor } from '@capacitor/core';
 import { Session } from '@supabase/supabase-js';
 import {
   AlertTriangle,
+  Check,
   Gift,
   HelpCircle,
   Home,
@@ -38,7 +39,7 @@ import {
   REFERRAL_REWARD_POINTS,
   RankingEntry,
   Retiro,
-  SHORT_REWARD_POINTS,
+  STREAK_REWARDS,
   ShortDestacado,
   Tab,
   Tarea,
@@ -53,6 +54,41 @@ function getTodayIso(): string {
   const m = String(now.getMonth() + 1).padStart(2, '0');
   const d = String(now.getDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
+}
+
+function resolveBalanceAndEarned(
+  rawData: unknown,
+  prevPuntos: number,
+  expectedEarned: number
+): { earned: number; nextBalance: number } {
+  const numeric = Number(rawData);
+  if (!Number.isFinite(numeric) || numeric <= 0) {
+    return { earned: expectedEarned, nextBalance: prevPuntos + expectedEarned };
+  }
+  // If Supabase RPC returns the new total balance (e.g. perfil.puntos after increment)
+  if (
+    prevPuntos > 0 &&
+    numeric > prevPuntos &&
+    (numeric >= prevPuntos + expectedEarned || numeric !== expectedEarned)
+  ) {
+    const diff = numeric - prevPuntos;
+    return {
+      earned: diff > 0 ? diff : expectedEarned,
+      nextBalance: numeric,
+    };
+  }
+  // Otherwise Supabase RPC returned the delta earned
+  return {
+    earned: numeric,
+    nextBalance: prevPuntos + numeric,
+  };
+}
+
+type ToastVariant = 'default' | 'success' | 'error';
+
+interface ToastState {
+  message: string;
+  variant: ToastVariant;
 }
 
 function loadInitialDarkMode(): boolean {
@@ -108,7 +144,7 @@ export default function App() {
   const [ranking, setRanking] = useState<RankingEntry[]>([]);
   const [rankingLoading, setRankingLoading] = useState(false);
 
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<ToastState | null>(null);
   const toastTimer = useRef<number | undefined>(undefined);
   const pendingReferralRef = useRef<string | undefined>(undefined);
   const activeSecondsRef = useRef(0);
@@ -119,10 +155,10 @@ export default function App() {
   });
   const lastBackPressRef = useRef(0);
 
-  const showToast = useCallback((msg: string) => {
-    setToast(msg);
+  const showToast = useCallback((msg: string, variant: ToastVariant = 'default') => {
+    setToast({ message: msg, variant });
     window.clearTimeout(toastTimer.current);
-    toastTimer.current = window.setTimeout(() => setToast(null), 2600);
+    toastTimer.current = window.setTimeout(() => setToast(null), 2800);
   }, []);
 
   // Show clean white VibeRush SplashScreen for 1.8s on startup (web & Android APK)
@@ -322,6 +358,46 @@ export default function App() {
       // ignore ranking fetch errors if migration not applied yet
     } finally {
       setRankingLoading(false);
+    }
+  }, []);
+
+  // Focused real-time reloaders for immediate balance & history sync after rewards
+  const recargarPerfil = useCallback(async (userId: string) => {
+    if (!supabase) return;
+    try {
+      const { data, error } = await supabase
+        .from('perfiles')
+        .select('*')
+        .eq('id', userId)
+        .maybeSingle();
+      if (!error && data) {
+        setProfile(data as Perfil);
+      }
+    } catch {
+      // ignore transient errors; optimistic balance already applied
+    }
+  }, []);
+
+  const recargarHistorial = useCallback(async (userId: string) => {
+    if (!supabase) return;
+    try {
+      const today = getTodayIso();
+      const { data, error } = await supabase
+        .from('historial_puntos')
+        .select('*')
+        .eq('user_id', userId)
+        .order('created_at', { ascending: false })
+        .limit(30);
+      if (!error && Array.isArray(data)) {
+        const list = data as HistorialPunto[];
+        setHistory(list);
+        const adsToday = list.filter(
+          (item) => item.tipo === 'anuncio' && item.created_at.slice(0, 10) === today
+        ).length;
+        setAdsWatchedToday(adsToday);
+      }
+    } catch {
+      // ignore transient errors
     }
   }, []);
 
@@ -596,34 +672,93 @@ export default function App() {
     if (!supabase || !profile) return;
     setBusyKey('racha');
     try {
-      const payload =
+      const today = getTodayIso();
+      const dayIndex = profile.racha_dias % 7;
+      const baseReward = STREAK_REWARDS[dayIndex] ?? STREAK_REWARDS[0];
+      const expectedReward = baseReward * multiplier;
+      const descripcion =
+        multiplier === 2
+          ? `Racha diaria duplicada x2 (+${formatPoints(expectedReward)})`
+          : `Racha diaria de inicio de sesión (+${formatPoints(expectedReward)})`;
+
+      const primaryPayload =
         multiplier === 2
           ? {
               p_tipo: 'racha',
               p_tarea_key: 'racha_diaria',
-              p_descripcion: 'Racha diaria duplicada x2 (Anuncio)',
+              p_descripcion: descripcion,
               p_multiplicador: 2,
+              p_puntos: expectedReward,
             }
           : {
               p_tipo: 'racha',
               p_tarea_key: 'racha_diaria',
-              p_descripcion: 'Racha diaria de inicio de sesión',
+              p_descripcion: descripcion,
+              p_puntos: expectedReward,
             };
-      const { data, error } = await supabase.rpc('reclamar_recompensa', payload);
+
+      let { data, error } = await supabase.rpc('reclamar_recompensa', primaryPayload);
+      if (error && error.message.toLowerCase().includes('reclamar_recompensa')) {
+        const retryPayload =
+          multiplier === 2
+            ? {
+                p_tipo: 'racha',
+                p_tarea_key: 'racha_diaria',
+                p_descripcion: descripcion,
+                p_multiplicador: 2,
+              }
+            : {
+                p_tipo: 'racha',
+                p_tarea_key: 'racha_diaria',
+                p_descripcion: descripcion,
+              };
+        const retry = await supabase.rpc('reclamar_recompensa', retryPayload);
+        data = retry.data;
+        error = retry.error;
+      }
+
       if (error) {
-        if (multiplier === 2 && error.message.toLowerCase().includes('reclamar_recompensa')) {
-          showToast('El bono x2 estará disponible muy pronto.');
-        } else {
-          showToast(error.message);
-        }
+        showToast(error.message, 'error');
         return;
       }
+
+      const { earned, nextBalance } = resolveBalanceAndEarned(
+        data,
+        profile.puntos,
+        expectedReward
+      );
+      setProfile((prev) =>
+        prev
+          ? {
+              ...prev,
+              puntos: nextBalance,
+              ultimo_checkin: today,
+              racha_dias: prev.ultimo_checkin === today ? prev.racha_dias : prev.racha_dias + 1,
+            }
+          : prev
+      );
+      setHistory((prev) => [
+        {
+          id: `temp-racha-${Date.now()}`,
+          user_id: profile.id,
+          tipo: 'racha',
+          descripcion,
+          puntos: earned,
+          created_at: new Date().toISOString(),
+        },
+        ...prev,
+      ]);
       showToast(
         multiplier === 2
-          ? `¡Bono x2 reclamado! (+${formatPoints(Number(data ?? 0))} pts)`
-          : `Racha reclamada (+${formatPoints(Number(data ?? 0))} pts)`
+          ? `¡Bono diario x2 sumado! +${formatPoints(earned)} monedas`
+          : `¡Bono diario reclamado! +${formatPoints(earned)} monedas`,
+        'success'
       );
-      await loadUserWorkspace(profile.id);
+      await Promise.all([
+        recargarPerfil(profile.id),
+        recargarHistorial(profile.id),
+        loadRanking(),
+      ]);
     } finally {
       setBusyKey(null);
     }
@@ -633,50 +768,94 @@ export default function App() {
     if (!supabase || !profile) return;
     setBusyKey('anuncio');
     try {
+      const descripcion = `Anuncio recompensado completado (+${formatPoints(AD_REWARD_POINTS)})`;
       let { data, error } = await supabase.rpc('reclamar_recompensa', {
         p_tipo: 'anuncio',
-        p_tarea_key: 'anuncio_recompensado',
-        p_descripcion: 'Anuncio recompensado completado',
-        p_multiplicador: 1,
+        p_descripcion: descripcion,
         p_puntos: AD_REWARD_POINTS,
       });
       if (error && error.message.toLowerCase().includes('reclamar_recompensa')) {
         const retry = await supabase.rpc('reclamar_recompensa', {
           p_tipo: 'anuncio',
           p_tarea_key: 'anuncio_recompensado',
-          p_descripcion: 'Anuncio recompensado completado',
+          p_descripcion: descripcion,
+          p_multiplicador: 1,
+          p_puntos: AD_REWARD_POINTS,
         });
         data = retry.data;
         error = retry.error;
       }
+      if (error && error.message.toLowerCase().includes('reclamar_recompensa')) {
+        const retry2 = await supabase.rpc('reclamar_recompensa', {
+          p_tipo: 'anuncio',
+          p_tarea_key: 'anuncio_recompensado',
+          p_descripcion: descripcion,
+        });
+        data = retry2.data;
+        error = retry2.error;
+      }
       if (error) {
-        showToast(error.message);
+        showToast(error.message, 'error');
         return;
       }
-      showToast(`Recompensa recibida (+${formatPoints(Number(data ?? AD_REWARD_POINTS))} pts)`);
-      await loadUserWorkspace(profile.id);
+
+      const { earned, nextBalance } = resolveBalanceAndEarned(
+        data,
+        profile.puntos,
+        AD_REWARD_POINTS
+      );
+      setProfile((prev) => (prev ? { ...prev, puntos: nextBalance } : prev));
+      setAdsWatchedToday((prev) => prev + 1);
+      setHistory((prev) => [
+        {
+          id: `temp-ad-${Date.now()}`,
+          user_id: profile.id,
+          tipo: 'anuncio',
+          descripcion,
+          puntos: earned,
+          created_at: new Date().toISOString(),
+        },
+        ...prev,
+      ]);
+      showToast(`¡Anuncio completado! +${formatPoints(earned)} monedas sumadas`, 'success');
+      await Promise.all([
+        recargarPerfil(profile.id),
+        recargarHistorial(profile.id),
+        loadRanking(),
+      ]);
     } finally {
       setBusyKey(null);
     }
   };
 
   const handleClaimShortReward = useCallback(
-    async (videoId: string, title: string, multiplier: 1 | 2 = 1): Promise<boolean> => {
+    async (videoId: string, _title: string, multiplier: 1 | 2 = 1): Promise<boolean> => {
       if (!supabase || !profile) return false;
       try {
-        const shortLabel = title.trim().slice(0, 56) || videoId;
-        const expectedPoints = SHORT_REWARD_POINTS * multiplier;
+        const expectedPoints = multiplier === 2 ? 2000 : 1000;
         const descripcion =
           multiplier === 2
-            ? `YouTube Short x2: ${shortLabel}`
-            : `YouTube Short visto: ${shortLabel}`;
+            ? 'Video Short + Anuncio x2 (+2,000)'
+            : 'Video Short completado (+1,000)';
+
         let { data, error } = await supabase.rpc('reclamar_recompensa', {
           p_tipo: 'anuncio',
-          p_tarea_key: `short_${videoId}`,
           p_descripcion: descripcion,
-          p_multiplicador: multiplier,
           p_puntos: expectedPoints,
         });
+
+        // Fallback if live RPC signature requires p_tarea_key / p_multiplicador
+        if (error && error.message.toLowerCase().includes('reclamar_recompensa')) {
+          const retry = await supabase.rpc('reclamar_recompensa', {
+            p_tipo: 'anuncio',
+            p_tarea_key: `short_${videoId}`,
+            p_descripcion: descripcion,
+            p_multiplicador: multiplier,
+            p_puntos: expectedPoints,
+          });
+          data = retry.data;
+          error = retry.error;
+        }
         if (error && error.message.toLowerCase().includes('reclamar_recompensa')) {
           const fallbackPayload =
             multiplier === 2
@@ -691,24 +870,23 @@ export default function App() {
                   p_tarea_key: `short_${videoId}`,
                   p_descripcion: descripcion,
                 };
-          const retry = await supabase.rpc('reclamar_recompensa', fallbackPayload);
-          data = retry.data;
-          error = retry.error;
+          const retry2 = await supabase.rpc('reclamar_recompensa', fallbackPayload);
+          data = retry2.data;
+          error = retry2.error;
         }
+
         if (error) {
-          if (multiplier === 2 && error.message.toLowerCase().includes('reclamar_recompensa')) {
-            showToast('El bono x2 estará disponible muy pronto.');
-          } else {
-            showToast(error.message);
-          }
+          showToast(error.message, 'error');
           return false;
         }
-        const numericData = Number(data);
-        const earned = Number.isFinite(numericData) && numericData > 0 ? numericData : expectedPoints;
-        // Actualización instantánea en UI antes de reconciliar con el servidor
-        setProfile((prev) =>
-          prev ? { ...prev, puntos: prev.puntos + earned } : prev
+
+        const { earned, nextBalance } = resolveBalanceAndEarned(
+          data,
+          profile.puntos,
+          expectedPoints
         );
+        // Actualización instantánea global de saldo en toda la app
+        setProfile((prev) => (prev ? { ...prev, puntos: nextBalance } : prev));
         setAdsWatchedToday((prev) => prev + 1);
         setLocalShortsToday((prev) => {
           const next = prev + 1;
@@ -735,16 +913,21 @@ export default function App() {
         ]);
         showToast(
           multiplier === 2
-            ? `¡Short x2 acreditado! +${formatPoints(earned)} pts`
-            : `¡Short completado! +${formatPoints(earned)} pts`
+            ? `¡Short x2 acreditado! +${formatPoints(earned)} monedas sumadas`
+            : `¡Short completado! +${formatPoints(earned)} monedas sumadas`,
+          'success'
         );
-        await loadUserWorkspace(profile.id);
+        await Promise.all([
+          recargarPerfil(profile.id),
+          recargarHistorial(profile.id),
+          loadRanking(),
+        ]);
         return true;
       } catch {
         return false;
       }
     },
-    [profile, showToast, loadUserWorkspace]
+    [profile, showToast, recargarPerfil, recargarHistorial, loadRanking]
   );
 
   const handleGoOfferwall = useCallback(() => {
@@ -781,16 +964,18 @@ export default function App() {
       });
       if (error) {
         if (error.message.toLowerCase().includes('reclamar_cofre_tiempo')) {
-          showToast('Este cofre estará disponible muy pronto.');
+          showToast('Este cofre estará disponible muy pronto.', 'error');
         } else {
-          showToast(error.message);
+          showToast(error.message, 'error');
         }
         return;
       }
-      const earned = Number(data ?? chest.points);
-      setProfile((prev) =>
-        prev ? { ...prev, puntos: prev.puntos + earned } : prev
+      const { earned, nextBalance } = resolveBalanceAndEarned(
+        data,
+        profile.puntos,
+        chest.points
       );
+      setProfile((prev) => (prev ? { ...prev, puntos: nextBalance } : prev));
       setCompletedTaskKeys((prev) =>
         prev.includes(chest.key) ? prev : [...prev, chest.key]
       );
@@ -805,8 +990,15 @@ export default function App() {
         },
         ...prev,
       ]);
-      showToast(`¡Cofre ${chest.label} abierto! +${formatPoints(earned)} pts`);
-      await loadUserWorkspace(profile.id);
+      showToast(
+        `¡Cofre ${chest.label} abierto! +${formatPoints(earned)} monedas sumadas`,
+        'success'
+      );
+      await Promise.all([
+        recargarPerfil(profile.id),
+        recargarHistorial(profile.id),
+        loadRanking(),
+      ]);
     } finally {
       setBusyKey(null);
     }
@@ -823,11 +1015,10 @@ export default function App() {
       }
       return next;
     });
-    const dailyLimit = Math.max(1, config.limite_anuncios_diario || 10);
-    if (adsWatchedToday < dailyLimit && supabase) {
+    if (supabase) {
       await handleCompleteAd();
     } else {
-      showToast('Anuncio patrocinado verificado para tu Bono de $1.00 USD');
+      showToast('Anuncio patrocinado verificado para tu Bono de $1.00 USD', 'success');
     }
   };
 
@@ -861,9 +1052,9 @@ export default function App() {
       const { data, error } = await supabase.rpc('reclamar_fase_alcancia');
       if (error) {
         if (error.message.toLowerCase().includes('reclamar_fase_alcancia')) {
-          showToast('La Alcancía estará disponible muy pronto.');
+          showToast('La Alcancía estará disponible muy pronto.', 'error');
         } else {
-          showToast(error.message);
+          showToast(error.message, 'error');
         }
         return false;
       }
@@ -915,30 +1106,66 @@ export default function App() {
         ...prev,
       ]);
       showToast(
-        `¡Fase ${faseCompletada} acreditada! +${formatPoints(puntosAcreditados)} pts a tu saldo`
+        `¡Fase ${faseCompletada} acreditada! +${formatPoints(puntosAcreditados)} monedas sumadas`,
+        'success'
       );
-      await loadUserWorkspace(profile.id);
+      await Promise.all([
+        recargarPerfil(profile.id),
+        recargarHistorial(profile.id),
+        loadRanking(),
+      ]);
       return true;
     } finally {
       setSubmittingPiggy(false);
     }
   };
 
-  const handleCompleteTask = async (taskKey: string, title: string) => {
+  const handleCompleteTask = async (
+    taskKey: string,
+    title: string,
+    expectedPoints?: number
+  ) => {
     if (!supabase || !profile) return;
     setBusyKey(taskKey);
     try {
+      const taskDef = tasks.find((t) => t.tarea_key === taskKey);
+      const fallbackPoints = expectedPoints ?? taskDef?.recompensa_puntos ?? 0;
+      const descripcion = `Tarea completada: ${title}`;
+
       const { data, error } = await supabase.rpc('reclamar_recompensa', {
         p_tipo: 'tarea',
         p_tarea_key: taskKey,
-        p_descripcion: `Tarea completada: ${title}`,
+        p_descripcion: descripcion,
       });
       if (error) {
-        showToast(error.message);
+        showToast(error.message, 'error');
         return;
       }
-      showToast(`Tarea completada (+${formatPoints(Number(data ?? 0))} pts)`);
-      await loadUserWorkspace(profile.id);
+
+      const { earned, nextBalance } = resolveBalanceAndEarned(
+        data,
+        profile.puntos,
+        fallbackPoints
+      );
+      setProfile((prev) => (prev ? { ...prev, puntos: nextBalance } : prev));
+      setCompletedTaskKeys((prev) => (prev.includes(taskKey) ? prev : [...prev, taskKey]));
+      setHistory((prev) => [
+        {
+          id: `temp-task-${Date.now()}`,
+          user_id: profile.id,
+          tipo: 'tarea',
+          descripcion,
+          puntos: earned,
+          created_at: new Date().toISOString(),
+        },
+        ...prev,
+      ]);
+      showToast(`¡Tarea completada! +${formatPoints(earned)} monedas sumadas`, 'success');
+      await Promise.all([
+        recargarPerfil(profile.id),
+        recargarHistorial(profile.id),
+        loadRanking(),
+      ]);
     } finally {
       setBusyKey(null);
     }
@@ -950,13 +1177,24 @@ export default function App() {
     try {
       const { data, error } = await supabase.rpc('canjear_referido', { p_codigo: code });
       if (error) {
-        showToast(error.message);
+        showToast(error.message, 'error');
         return false;
       }
-      showToast(
-        `¡Código canjeado! +${formatPoints(Number(data ?? REFERRAL_REWARD_POINTS))} pts`
+      const { earned, nextBalance } = resolveBalanceAndEarned(
+        data,
+        profile.puntos,
+        REFERRAL_REWARD_POINTS
       );
-      await loadUserWorkspace(profile.id);
+      setProfile((prev) => (prev ? { ...prev, puntos: nextBalance } : prev));
+      showToast(
+        `¡Código canjeado! +${formatPoints(earned)} monedas sumadas`,
+        'success'
+      );
+      await Promise.all([
+        recargarPerfil(profile.id),
+        recargarHistorial(profile.id),
+        loadRanking(),
+      ]);
       return true;
     } finally {
       setBusyKey(null);
@@ -1100,7 +1338,7 @@ export default function App() {
     (item) =>
       item.tipo === 'anuncio' &&
       item.created_at.slice(0, 10) === todayIso &&
-      item.descripcion.toLowerCase().includes('youtube short')
+      item.descripcion.toLowerCase().includes('short')
   ).length;
   const historyBonusAdsToday = history.filter(
     (item) =>
@@ -1425,9 +1663,16 @@ export default function App() {
       {toast && (
         <div
           role="status"
-          className="animate-fade pointer-events-none fixed bottom-[calc(5rem+env(safe-area-inset-bottom,0px))] left-1/2 z-50 -translate-x-1/2 whitespace-nowrap rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-semibold text-white shadow-lg dark:bg-white dark:text-slate-900 lg:bottom-6"
+          className={`animate-fade pointer-events-none fixed bottom-[calc(5rem+env(safe-area-inset-bottom,0px))] left-1/2 z-50 flex max-w-[92vw] -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-xl px-4 py-2.5 text-xs font-bold shadow-lg lg:bottom-6 ${
+            toast.variant === 'success'
+              ? 'bg-emerald-600 text-white shadow-emerald-600/35 ring-1 ring-emerald-400/50'
+              : toast.variant === 'error'
+                ? 'bg-red-600 text-white shadow-red-600/35'
+                : 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
+          }`}
         >
-          {toast}
+          {toast.variant === 'success' && <Check className="h-4 w-4 shrink-0" />}
+          <span className="truncate">{toast.message}</span>
         </div>
       )}
 

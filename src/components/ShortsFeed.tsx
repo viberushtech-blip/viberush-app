@@ -232,8 +232,6 @@ export function ShortsFeed({
 
   const usdBalance = pointsToUsd(profile.puntos, config.puntos_por_usd);
   const withdrawProgress = Math.min(100, (usdBalance / config.minimo_retiro_usd) * 100);
-  const dailyLimit = Math.max(1, config.limite_anuncios_diario || 10);
-  const limitReached = adsWatchedToday >= dailyLimit;
 
   // Merge Admin-pinned featured shorts for this category first, then YouTube API results
   const videos = useMemo<YouTubeShortItem[]>(() => {
@@ -500,7 +498,6 @@ export function ShortsFeed({
         prev.includes(targetVid) ? prev : [...prev, targetVid]
       );
       triggerCoinBurst(SHORT_REWARD_POINTS * 2);
-      onToast('¡Recompensa x2 acreditada con Unity Ads!');
       setEndedVideoId(null);
       setBonusVideo(null);
       if (wasEnded && activeIndex < videos.length - 1) {
@@ -1144,16 +1141,14 @@ export function ShortsFeed({
               Espacio de bonos y anuncios
             </p>
             <p className="mt-1 text-sm font-bold text-white">
-              {limitReached
-                ? 'Límite diario de Shorts alcanzado'
-                : `Gana +${SHORT_REWARD_POINTS} pts cada ${SHORT_REWARD_DURATION_SECONDS}s`}
+              {`Gana +${formatPoints(SHORT_REWARD_POINTS)} monedas cada ${SHORT_REWARD_DURATION_SECONDS}s`}
             </p>
             <p className="mt-1 text-xs leading-relaxed text-slate-300">
               Llevas{' '}
               <span className="font-mono font-semibold text-white">
-                {adsWatchedToday}/{dailyLimit}
+                {adsWatchedToday}
               </span>{' '}
-              recompensas hoy. Completa tareas rápidas y encuestas en Ganar para sumar más.
+              recompensas hoy. ¡Sigue viendo Shorts sin límite o completa tareas en Ganar!
             </p>
             <button
               type="button"
@@ -1241,7 +1236,7 @@ export function ShortsFeed({
               <div>
                 <p className="text-[11px] text-slate-400">Shorts hoy</p>
                 <p className="mt-0.5 font-mono text-sm font-bold text-rose-400">
-                  {adsWatchedToday}/{dailyLimit}
+                  {adsWatchedToday}
                 </p>
               </div>
             </div>
