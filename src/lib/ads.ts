@@ -39,13 +39,57 @@ export function getNextSmartlinkUrl(): string {
 }
 
 /**
- * Removes dynamically injected AdCash scripts, overlays, and global handle
- * so zero ads leak onto the main app screens after closing the reward modal.
+ * Builds an isolated HTML document containing AdCash AutoTag (s5soslfana)
+ * so each ad step runs inside its own keyed <iframe> and NEVER mutates
+ * React's DOM tree (prevents NotFoundError: removeChild crashes).
+ */
+export function buildAdCashIframeSrcDoc(): string {
+  return `<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1" />
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: transparent;
+    }
+  </style>
+</head>
+<body>
+  <script id="aclib" type="text/javascript" src="${ADCASH_SCRIPT_SRC}"></script>
+  <script type="text/javascript">
+    (function () {
+      function boot() {
+        try {
+          if (window.aclib && typeof window.aclib.runAutoTag === 'function') {
+            window.aclib.runAutoTag({ zoneId: '${ADCASH_ZONE_ID}' });
+          }
+        } catch (e) {}
+      }
+      boot();
+      var s = document.getElementById('aclib');
+      if (s) s.addEventListener('load', boot);
+    })();
+  </script>
+</body>
+</html>`;
+}
+
+/**
+ * Safely removes any external AdCash nodes OUTSIDE React's #root subtree
+ * using explicit parentNode.removeChild inside try/catch so React reconciliation
+ * can never hit NotFoundError: removeChild.
  */
 export function cleanupAdCash(): void {
   adCashSessionToken += 1;
   if (typeof document === 'undefined') return;
 
+  const rootEl = document.getElementById('root');
   const selectors = [
     'script[data-vr-adcash="true"]',
     'script#aclib',
@@ -60,7 +104,16 @@ export function cleanupAdCash(): void {
   try {
     for (const sel of selectors) {
       const nodes = document.querySelectorAll(sel);
-      nodes.forEach((node) => node.remove());
+      nodes.forEach((node) => {
+        try {
+          if (rootEl && rootEl.contains(node)) return;
+          if (node.parentNode) {
+            node.parentNode.removeChild(node);
+          }
+        } catch {
+          // Ignore detached node errors
+        }
+      });
     }
   } catch {
     // Ignore DOM cleanup edge cases
@@ -70,15 +123,19 @@ export function cleanupAdCash(): void {
     const win = window as AdCashWindow;
     delete win.aclib;
   } catch {
-    (window as AdCashWindow).aclib = undefined;
+    try {
+      (window as AdCashWindow).aclib = undefined;
+    } catch {
+      // ignore
+    }
   }
 }
 
 /**
- * Dynamically injects AdCash AutoTag (zoneId: s5soslfana) ONLY while a
- * rewarded ad viewer modal is open.
+ * Legacy helper kept safe: never mutates React-managed containers.
+ * Only appends to document.body outside #root and removes with parentNode check.
  */
-export function injectAdCashAutoTag(container?: HTMLElement | null): () => void {
+export function injectAdCashAutoTag(): () => void {
   if (typeof document === 'undefined' || typeof window === 'undefined') {
     return () => {};
   }
@@ -86,31 +143,30 @@ export function injectAdCashAutoTag(container?: HTMLElement | null): () => void 
   cleanupAdCash();
   const token = adCashSessionToken;
 
-  const script = document.createElement('script');
-  script.id = 'aclib-reward';
-  script.type = 'text/javascript';
-  script.src = ADCASH_SCRIPT_SRC;
-  script.async = true;
-  script.dataset.vrAdcash = 'true';
+  try {
+    const script = document.createElement('script');
+    script.id = 'aclib-reward';
+    script.type = 'text/javascript';
+    script.src = ADCASH_SCRIPT_SRC;
+    script.async = true;
+    script.dataset.vrAdcash = 'true';
 
-  script.onload = () => {
-    if (token !== adCashSessionToken) return;
-    try {
-      const win = window as AdCashWindow;
-      if (win.aclib && typeof win.aclib.runAutoTag === 'function') {
-        win.aclib.runAutoTag({ zoneId: ADCASH_ZONE_ID });
+    script.onload = () => {
+      if (token !== adCashSessionToken) return;
+      try {
+        const win = window as AdCashWindow;
+        if (win.aclib && typeof win.aclib.runAutoTag === 'function') {
+          win.aclib.runAutoTag({ zoneId: ADCASH_ZONE_ID });
+        }
+      } catch {
+        // Ignore third-party ad script runtime errors
       }
-    } catch {
-      // Ignore third-party ad script runtime errors
-    }
-  };
+    };
 
-  script.onerror = () => {
-    // Graceful silent fallback: rotating smartlink iframe still renders
-  };
-
-  const target = container && container.isConnected ? container : document.body;
-  target.appendChild(script);
+    document.body.appendChild(script);
+  } catch {
+    // Ignore script injection errors
+  }
 
   return () => {
     if (token === adCashSessionToken) {

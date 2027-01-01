@@ -1,12 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, Check, ExternalLink, Loader2, Pause, Sparkles } from 'lucide-react';
 import { safeHttpUrl } from '../lib/supabase';
 import { openExternalUrl } from '../lib/external';
 import {
   MANDATORY_AD_SEQUENCE,
   NATIVE_INVENTORY_TIMEOUT_MS,
+  buildAdCashIframeSrcDoc,
   cleanupAdCash,
-  injectAdCashAutoTag,
   tryNativeAdStep,
 } from '../lib/ads';
 
@@ -40,12 +40,13 @@ export function InAppAdModal({
   const [isClaiming, setIsClaiming] = useState(false);
   const [claimError, setClaimError] = useState<string | null>(null);
 
-  const adCanvasRef = useRef<HTMLDivElement>(null);
+  const adCashSrcDoc = useMemo(() => buildAdCashIframeSrcDoc(), []);
   const nativeDisposeRef = useRef<(() => void) | null>(null);
   const stepIndexRef = useRef(0);
   const claimingRef = useRef(false);
 
   const currentStep = MANDATORY_AD_SEQUENCE[Math.min(stepIndex, MANDATORY_AD_SEQUENCE.length - 1)];
+  const pasoActual = currentStep.number;
   const allCompleted = phase === 'all_done';
   const safeUrl = currentStep.iframeUrl ? safeHttpUrl(currentStep.iframeUrl) : null;
 
@@ -99,6 +100,7 @@ export function InAppAdModal({
     setClaimError(null);
     setPhase(MANDATORY_AD_SEQUENCE[0].nativeSource ? 'checking_native' : 'web_countdown');
     document.body.classList.add('vr-ad-modal-open');
+    window.dispatchEvent(new CustomEvent('vr:pause-shorts'));
 
     return () => {
       if (nativeDisposeRef.current) {
@@ -149,19 +151,11 @@ export function InAppAdModal({
     };
   }, [open, phase, stepIndex, advanceToNextStep]);
 
-  // Inject AdCash ONLY during web steps that request it (Step 1 fallback & Step 3)
-  // and immediately remove it when switching steps or when all 4 finish
+  // Keep any stray external AdCash nodes outside #root cleaned up when changing steps
   useEffect(() => {
     if (!open || phase !== 'web_countdown' || !currentStep.useAdCash) {
       cleanupAdCash();
-      return;
     }
-
-    const disposeAdCash = injectAdCashAutoTag(adCanvasRef.current);
-    return () => {
-      disposeAdCash();
-      cleanupAdCash();
-    };
   }, [open, phase, stepIndex, currentStep.useAdCash]);
 
   // Pause countdown automatically whenever the app/tab goes to background
@@ -370,8 +364,8 @@ export function InAppAdModal({
           </div>
         </div>
 
-        {/* Content canvas */}
-        <div ref={adCanvasRef} className="relative min-h-0 flex-1 overflow-hidden bg-[#090B10]">
+        {/* Isolated ad canvas: every web ad & AdCash step lives in its own keyed iframe */}
+        <div className="relative min-h-0 flex-1 overflow-hidden bg-[#090B10]">
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-6 text-center"
@@ -417,15 +411,32 @@ export function InAppAdModal({
             )}
           </div>
 
-          {!allCompleted && phase === 'web_countdown' && safeUrl && (
-            <iframe
-              key={`step-${stepIndex}-${safeUrl}`}
-              src={safeUrl}
-              title={`${currentStep.label} - ${title}`}
-              className="relative z-10 h-full w-full border-0 bg-transparent"
-              sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"
-              referrerPolicy="no-referrer-when-downgrade"
-            />
+          {!allCompleted && phase === 'web_countdown' && (
+            <div key={`stage-${pasoActual}`} className="relative z-10 h-full w-full">
+              {safeUrl && (
+                <iframe
+                  key={`web-${pasoActual}`}
+                  src={safeUrl}
+                  title={`${currentStep.label} - ${title}`}
+                  className="h-full w-full border-0 bg-transparent"
+                  sandbox="allow-scripts allow-same-origin allow-popups allow-forms"
+                  referrerPolicy="no-referrer-when-downgrade"
+                />
+              )}
+              {currentStep.useAdCash && (
+                <iframe
+                  key={`adcash-${pasoActual}`}
+                  srcDoc={adCashSrcDoc}
+                  title={`${currentStep.label} - AdCash`}
+                  className={`border-0 bg-transparent ${
+                    safeUrl
+                      ? 'absolute inset-x-0 bottom-0 h-28 w-full'
+                      : 'h-full w-full'
+                  }`}
+                  sandbox="allow-scripts allow-same-origin allow-popups allow-forms"
+                />
+              )}
+            </div>
           )}
         </div>
 

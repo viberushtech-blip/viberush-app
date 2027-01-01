@@ -213,9 +213,43 @@ export function ShortsFeed({
   const [activityOpen, setActivityOpen] = useState(false);
 
   const scrollRef = useRef<HTMLDivElement>(null);
+  const activeIframeRef = useRef<HTMLIFrameElement | null>(null);
   const slideRefs = useRef<(HTMLDivElement | null)[]>([]);
   const shownBonusRef = useRef<Set<string>>(new Set());
   const burstTimerRef = useRef<number | undefined>(undefined);
+
+  const pauseActiveVideo = useCallback(() => {
+    const pauseCmd = JSON.stringify({ event: 'command', func: 'pauseVideo', args: '' });
+    try {
+      activeIframeRef.current?.contentWindow?.postMessage(pauseCmd, '*');
+    } catch {
+      // ignore cross-origin postMessage errors
+    }
+    try {
+      const iframes = scrollRef.current?.querySelectorAll('iframe') ?? [];
+      iframes.forEach((frame) => {
+        try {
+          frame.contentWindow?.postMessage(pauseCmd, '*');
+        } catch {
+          // ignore
+        }
+      });
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  useEffect(() => {
+    window.addEventListener('vr:pause-shorts', pauseActiveVideo);
+    return () => window.removeEventListener('vr:pause-shorts', pauseActiveVideo);
+  }, [pauseActiveVideo]);
+
+  useEffect(() => {
+    if (!x2AdModalOpen) return;
+    pauseActiveVideo();
+    const retry = window.setTimeout(pauseActiveVideo, 180);
+    return () => window.clearTimeout(retry);
+  }, [x2AdModalOpen, pauseActiveVideo]);
 
   const triggerCoinBurst = useCallback((points: number) => {
     setCoinBurst({ id: Date.now(), points });
@@ -376,7 +410,8 @@ export function ShortsFeed({
       !pageVisible ||
       isActiveRewarded ||
       profile?.bloqueado ||
-      claiming
+      claiming ||
+      x2AdModalOpen
     ) {
       return;
     }
@@ -392,7 +427,7 @@ export function ShortsFeed({
     }, tickMs);
 
     return () => window.clearInterval(timer);
-  }, [activeVideo, pageVisible, isActiveRewarded, profile?.bloqueado, claiming]);
+  }, [activeVideo, pageVisible, isActiveRewarded, profile?.bloqueado, claiming, x2AdModalOpen]);
 
   // Open floating Bonus Multiplier card once 12s ring completes
   useEffect(() => {
@@ -475,6 +510,7 @@ export function ShortsFeed({
     if (typeof overrideVid === 'string' && typeof overrideTitle === 'string') {
       setBonusVideo({ videoId: targetVid, title: targetTitle });
     }
+    pauseActiveVideo();
     setX2AdMode('x2');
     setX2AdUrl(SPONSORED_DIRECT_URL);
     setX2AdModalOpen(true);
@@ -513,6 +549,7 @@ export function ShortsFeed({
 
   const handleOpenX4Chest = () => {
     if (claiming) return;
+    pauseActiveVideo();
     setX2AdMode('x4');
     setX2AdUrl(SPONSORED_DIRECT_URL);
     setX2AdModalOpen(true);
@@ -854,6 +891,7 @@ export function ShortsFeed({
                     <div className="relative h-full w-full overflow-hidden bg-black">
                       {isActive && embedUrl ? (
                         <iframe
+                          ref={activeIframeRef}
                           key={`${video.videoId}_${iframeReloadCount[video.videoId] ?? 0}`}
                           src={embedUrl}
                           title={video.title}
