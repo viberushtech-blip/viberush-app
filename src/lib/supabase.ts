@@ -1,4 +1,8 @@
+import { Capacitor } from '@capacitor/core';
+import { Browser } from '@capacitor/browser';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
+
+export const GOOGLE_NATIVE_REDIRECT_URL = 'org.dpdns.viberushtech.app://login-callback';
 
 const DEFAULT_SUPABASE_URL = 'https://awsrdhiufmptjyqshwsg.supabase.co';
 const DEFAULT_SUPABASE_PUBLISHABLE_KEY =
@@ -54,3 +58,39 @@ export const supabase: SupabaseClient | null =
         },
       })
     : null;
+
+/**
+ * Starts Google OAuth flow:
+ * - On native Android APK (Capacitor): uses custom scheme deep link + Chrome Custom Tab
+ *   so Google shows the device's saved accounts without WebView restrictions.
+ * - On web browser: uses window.location.origin normally.
+ */
+export async function signInWithGoogle() {
+  if (!supabase) {
+    return {
+      data: null,
+      error: new Error('No se pudo inicializar el servicio de autenticación.'),
+      isNative: false,
+    };
+  }
+
+  const isNative = Capacitor.isNativePlatform();
+  const redirectTo = isNative ? GOOGLE_NATIVE_REDIRECT_URL : window.location.origin;
+
+  const { data, error } = await supabase.auth.signInWithOAuth({
+    provider: 'google',
+    options: {
+      redirectTo,
+      skipBrowserRedirect: isNative,
+      queryParams: {
+        prompt: 'select_account',
+      },
+    },
+  });
+
+  if (!error && isNative && data?.url) {
+    await Browser.open({ url: data.url });
+  }
+
+  return { data, error, isNative };
+}

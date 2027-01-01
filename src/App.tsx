@@ -26,6 +26,12 @@ import { SplashScreen } from './components/SplashScreen';
 import { SupportScreen } from './components/SupportScreen';
 import { WithdrawScreen } from './components/WithdrawScreen';
 import { supabase } from './lib/supabase';
+
+declare global {
+  interface Window {
+    __vrHandleAndroidBack?: () => boolean;
+  }
+}
 import {
   AD_REWARD_POINTS,
   ActiveTimeChest,
@@ -188,35 +194,99 @@ export default function App() {
     backStateRef.current = { tab, legalDoc, bonusModalOpen };
   }, [tab, legalDoc, bonusModalOpen]);
 
-  // Smart Android hardware back button + Chrome Custom Tabs OAuth return handler
+  // Smart Android hardware back button + Chrome Custom Tabs OAuth deep-link return handler
   useEffect(() => {
-    if (!Capacitor.isNativePlatform()) return;
-
-    const backPromise = CapacitorApp.addListener('backButton', () => {
+    const handleBackAction = (): boolean => {
       // Allow nested modals (InAppAdModal, Surveys, Shorts drawers) to intercept first
       const backEvent = new CustomEvent('vr:android-back', { cancelable: true });
       const notPrevented = window.dispatchEvent(backEvent);
-      if (!notPrevented) return;
+      if (!notPrevented) return true;
 
       const { tab: currentTab, legalDoc: currentLegal, bonusModalOpen: currentBonus } =
         backStateRef.current;
 
       if (currentLegal) {
         setLegalDoc(null);
-        return;
+        return true;
       }
       if (currentBonus) {
         setBonusModalOpen(false);
-        return;
+        return true;
       }
       if (currentTab === 'admin') {
         setTab('perfil');
-        return;
+        return true;
       }
       if (currentTab !== 'inicio') {
         setTab('inicio');
-        return;
+        return true;
       }
+
+      return false;
+    };
+
+    // Exposed so MainActivity.java OnBackPressedCallback can close modals / return to Videos
+    // before showing the 2s double-back Toast and exiting cleanly.
+    window.__vrHandleAndroidBack = handleBackAction;
+
+    if (!Capacitor.isNativePlatform()) {
+      return () => {
+        delete window.__vrHandleAndroidBack;
+      };
+    }
+
+    const handleOAuthDeepLink = async (rawUrl: string) => {
+      if (!rawUrl) return;
+      const isCallback = rawUrl.includes('login-callback') || rawUrl.startsWith('org.dpdns.viberushtech.app://');
+      if (isCallback) {
+        try {
+          await Browser.close();
+        } catch {
+          // ignore if no custom tab open
+        }
+      }
+      if (!supabase) return;
+      try {
+        const parsed = new URL(rawUrl);
+        const hashParams = new URLSearchParams(parsed.hash.replace(/^#/, ''));
+        const oauthErrorDesc =
+          parsed.searchParams.get('error_description') ?? hashParams.get('error_description');
+        if (oauthErrorDesc) {
+          showToast(decodeURIComponent(oauthErrorDesc.replace(/\+/g, ' ')), 'error');
+          return;
+        }
+
+        const code = parsed.searchParams.get('code');
+        if (code) {
+          const { error } = await supabase.auth.exchangeCodeForSession(code);
+          if (!error) {
+            showToast('Sesión iniciada con Google', 'success');
+          } else {
+            showToast('No se pudo completar el inicio de sesión con Google', 'error');
+          }
+          return;
+        }
+
+        const accessToken = hashParams.get('access_token') ?? parsed.searchParams.get('access_token');
+        const refreshToken = hashParams.get('refresh_token') ?? parsed.searchParams.get('refresh_token');
+        if (accessToken && refreshToken) {
+          const { error } = await supabase.auth.setSession({
+            access_token: accessToken,
+            refresh_token: refreshToken,
+          });
+          if (!error) {
+            showToast('Sesión iniciada con Google', 'success');
+          } else {
+            showToast('No se pudo activar tu sesión de Google', 'error');
+          }
+        }
+      } catch {
+        // ignore malformed URLs
+      }
+    };
+
+    const backPromise = CapacitorApp.addListener('backButton', () => {
+      if (handleBackAction()) return;
 
       const now = Date.now();
       if (now - lastBackPressRef.current < 2000) {
@@ -227,35 +297,21 @@ export default function App() {
       }
     });
 
-    const urlPromise = CapacitorApp.addListener('appUrlOpen', async ({ url }) => {
-      try {
-        await Browser.close();
-      } catch {
-        // ignore if no custom tab open
-      }
-      if (!supabase || !url) return;
-      try {
-        const parsed = new URL(url);
-        const code = parsed.searchParams.get('code');
-        if (code) {
-          await supabase.auth.exchangeCodeForSession(code);
-          return;
-        }
-        const hashParams = new URLSearchParams(parsed.hash.replace(/^#/, ''));
-        const accessToken = hashParams.get('access_token');
-        const refreshToken = hashParams.get('refresh_token');
-        if (accessToken && refreshToken) {
-          await supabase.auth.setSession({
-            access_token: accessToken,
-            refresh_token: refreshToken,
-          });
-        }
-      } catch {
-        // ignore malformed URLs
-      }
+    const urlPromise = CapacitorApp.addListener('appUrlOpen', ({ url }) => {
+      void handleOAuthDeepLink(url);
     });
 
+    // Also handle cold-start launch URL if Android recreated the activity after OAuth
+    void CapacitorApp.getLaunchUrl()
+      .then((launch) => {
+        if (launch?.url) {
+          void handleOAuthDeepLink(launch.url);
+        }
+      })
+      .catch(() => {});
+
     return () => {
+      delete window.__vrHandleAndroidBack;
       void backPromise.then((handle) => handle.remove()).catch(() => {});
       void urlPromise.then((handle) => handle.remove()).catch(() => {});
     };
@@ -1443,7 +1499,7 @@ export default function App() {
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Compact mobile top bar (hidden on Inicio because ShortsFeed has its own top header) */}
         {tab !== 'inicio' && (
-          <header className="sticky top-0 z-30 flex min-h-[3.5rem] items-center justify-between border-b border-slate-200 bg-white/90 px-4 pt-[env(safe-area-inset-top,0px)] backdrop-blur-md dark:border-slate-800 dark:bg-[#131720]/90 lg:hidden">
+          <header className="sticky top-0 z-30 flex min-h-[3.5rem] items-center justify-between border-b border-slate-200 bg-white/90 px-4 pt-[env(safe-area-inset-top)] backdrop-blur-md dark:border-slate-800 dark:bg-[#131720]/90 lg:hidden">
             <span className="whitespace-nowrap text-lg font-extrabold tracking-tight text-slate-900 dark:text-white">
               Vibe<span className="text-rose-600 dark:text-rose-500">Rush</span>
             </span>
@@ -1492,7 +1548,7 @@ export default function App() {
           />
         ) : (
         /* Scrollable page canvas for all other tabs */
-        <main className="mx-auto w-full max-w-5xl flex-1 px-4 pb-[calc(6rem+env(safe-area-inset-bottom,0px))] pt-6 sm:px-6 lg:px-10 lg:pb-12 lg:pt-8">
+        <main className="mx-auto w-full max-w-5xl flex-1 px-4 pb-[calc(6rem+max(0.5rem,env(safe-area-inset-bottom)))] pt-6 sm:px-6 lg:px-10 lg:pb-12 lg:pt-8">
           {profile.bloqueado && (
             <div className="mb-5 flex items-start gap-3 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-200">
               <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" />
@@ -1604,7 +1660,7 @@ export default function App() {
         {/* Mobile bottom navigation bar (5 tabs: Inicio, Ganar, Retirar, Soporte, Perfil) */}
         <nav
           aria-label="Navegación inferior"
-          className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur-md dark:border-slate-800 dark:bg-[#131720]/95 lg:hidden"
+          className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur-md dark:border-slate-800 dark:bg-[#131720]/95 lg:hidden"
         >
           <div className="grid h-16 grid-cols-5 items-center">
             {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
@@ -1663,7 +1719,7 @@ export default function App() {
       {toast && (
         <div
           role="status"
-          className={`animate-fade pointer-events-none fixed bottom-[calc(5rem+env(safe-area-inset-bottom,0px))] left-1/2 z-50 flex max-w-[92vw] -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-xl px-4 py-2.5 text-xs font-bold shadow-lg lg:bottom-6 ${
+          className={`animate-fade pointer-events-none fixed bottom-[calc(5.25rem+max(0.5rem,env(safe-area-inset-bottom)))] left-1/2 z-50 flex max-w-[92vw] -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-xl px-4 py-2.5 text-xs font-bold shadow-lg lg:bottom-6 ${
             toast.variant === 'success'
               ? 'bg-emerald-600 text-white shadow-emerald-600/35 ring-1 ring-emerald-400/50'
               : toast.variant === 'error'

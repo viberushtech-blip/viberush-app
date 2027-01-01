@@ -83,9 +83,9 @@ jobs:
           PYEOF
           fi
 
-          # Inject Unity Ads initialization, AndroidAds JS interface, and OnBackPressedCallback into MainActivity.java
+          # Inject Unity Ads initialization, AndroidAds JS interface, WindowCompat system bar safety, and smart OnBackPressedCallback into MainActivity.java
           python3 - <<'PYEOF'
-          import os, glob
+          import os, glob, re
           paths = glob.glob("android/app/src/main/java/**/MainActivity.java", recursive=True)
           if not paths:
               paths = glob.glob("android/app/src/main/java/*/*/MainActivity.java", recursive=True)
@@ -93,127 +93,152 @@ jobs:
               path = paths[0]
               with open(path, "r", encoding="utf-8") as f:
                   code = f.read()
-              
+
               if "UnityAds" not in code or "AndroidAds" not in code:
+                  pkg_match = re.search(r'^\s*package\s+[^;]+;\s*', code, flags=re.MULTILINE)
+                  pkg_line = pkg_match.group(0) if pkg_match else ""
+                  code_no_pkg = code.replace(pkg_line, "", 1) if pkg_match else code
                   imports = """import android.os.Bundle;
-import android.widget.Toast;
-import android.webkit.JavascriptInterface;
-import androidx.activity.OnBackPressedCallback;
-import com.getcapacitor.BridgeActivity;
-import com.unity3d.ads.IUnityAdsInitializationListener;
-import com.unity3d.ads.IUnityAdsLoadListener;
-import com.unity3d.ads.IUnityAdsShowListener;
-import com.unity3d.ads.UnityAds;
-import com.unity3d.ads.UnityAdsLoadOptions;
-import com.unity3d.ads.UnityAdsShowOptions;
-"""
-                  # Clean existing imports of os.Bundle if present or replace class header
-                  code = imports + code.replace("import android.os.Bundle;", "").replace("import androidx.activity.OnBackPressedCallback;", "")
+          import android.widget.Toast;
+          import android.webkit.JavascriptInterface;
+          import androidx.activity.OnBackPressedCallback;
+          import androidx.core.view.WindowCompat;
+          import com.getcapacitor.BridgeActivity;
+          import com.unity3d.ads.IUnityAdsInitializationListener;
+          import com.unity3d.ads.IUnityAdsLoadListener;
+          import com.unity3d.ads.IUnityAdsShowListener;
+          import com.unity3d.ads.UnityAds;
+          import com.unity3d.ads.UnityAdsLoadOptions;
+          import com.unity3d.ads.UnityAdsShowOptions;
+          """
+                  code_clean = (
+                      code_no_pkg
+                      .replace("import android.os.Bundle;", "")
+                      .replace("import androidx.activity.OnBackPressedCallback;", "")
+                      .replace("import androidx.core.view.WindowCompat;", "")
+                  )
+                  code = pkg_line + "\n" + imports + code_clean
 
                   body = """
-    private long backPressedTime = 0;
-    private final String GAME_ID = "800574141";
-    private final String PLACEMENT_ID = "BP_Rewarded_Android";
+              private long backPressedTime = 0;
+              private final String GAME_ID = "800574141";
+              private final String PLACEMENT_ID = "BP_Rewarded_Android";
 
-    @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
+              private void handleExitDoubleBack() {
+                  if (backPressedTime + 2000 > System.currentTimeMillis()) {
+                      finish();
+                  } else {
+                      Toast.makeText(MainActivity.this, "Presiona atrás otra vez para salir", Toast.LENGTH_SHORT).show();
+                      backPressedTime = System.currentTimeMillis();
+                  }
+              }
 
-        // Initialize Unity Ads (Production mode: testMode = false)
-        UnityAds.initialize(getApplicationContext(), GAME_ID, false, new IUnityAdsInitializationListener() {
-            @Override
-            public void onInitializationComplete() {
-                android.util.Log.d("UnityAds", "Initialization Complete");
-            }
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
 
-            @Override
-            public void onInitializationFailed(UnityAds.UnityAdsInitializationError error, String message) {
-                android.util.Log.e("UnityAds", "Initialization Failed: [" + error + "] " + message);
-            }
-        });
+                  // Keep Android system navigation bar (Triangle, Circle, Square) visible and non-overlapping
+                  WindowCompat.setDecorFitsSystemWindows(getWindow(), true);
 
-        // Add JavaScript Interface for WebView
-        if (bridge != null && bridge.getWebView() != null) {
-            bridge.getWebView().addJavascriptInterface(new Object() {
-                @JavascriptInterface
-                public void showRewardedAd() {
-                    runOnUiThread(new Runnable() {
-                        @Override
-                        public void run() {
-                            UnityAds.load(PLACEMENT_ID, new UnityAdsLoadOptions(), new IUnityAdsLoadListener() {
-                                @Override
-                                public void onUnityAdsAdLoaded(String placementId) {
-                                    UnityAds.show(MainActivity.this, PLACEMENT_ID, new UnityAdsShowOptions(), new IUnityAdsShowListener() {
-                                        @Override
-                                        public void onUnityAdsShowFailure(String placementId, UnityAds.UnityAdsShowError error, String message) {
-                                            android.util.Log.e("UnityAds", "Show Failed: " + message);
-                                            if (bridge != null && bridge.getWebView() != null) {
-                                                bridge.getWebView().evaluateJavascript("window.dispatchEvent(new CustomEvent('unityAdFallback'))", null);
-                                            }
-                                        }
+                  // Initialize Unity Ads (Production mode: testMode = false)
+                  UnityAds.initialize(getApplicationContext(), GAME_ID, false, new IUnityAdsInitializationListener() {
+                      @Override
+                      public void onInitializationComplete() {
+                          android.util.Log.d("UnityAds", "Initialization Complete");
+                      }
 
-                                        @Override
-                                        public void onUnityAdsShowStart(String placementId) {}
+                      @Override
+                      public void onInitializationFailed(UnityAds.UnityAdsInitializationError error, String message) {
+                          android.util.Log.e("UnityAds", "Initialization Failed: [" + error + "] " + message);
+                      }
+                  });
 
-                                        @Override
-                                        public void onUnityAdsShowClick(String placementId) {}
+                  // Add JavaScript Interface for WebView
+                  if (bridge != null && bridge.getWebView() != null) {
+                      bridge.getWebView().addJavascriptInterface(new Object() {
+                          @JavascriptInterface
+                          public void showRewardedAd() {
+                              runOnUiThread(new Runnable() {
+                                  @Override
+                                  public void run() {
+                                      UnityAds.load(PLACEMENT_ID, new UnityAdsLoadOptions(), new IUnityAdsLoadListener() {
+                                          @Override
+                                          public void onUnityAdsAdLoaded(String placementId) {
+                                              UnityAds.show(MainActivity.this, PLACEMENT_ID, new UnityAdsShowOptions(), new IUnityAdsShowListener() {
+                                                  @Override
+                                                  public void onUnityAdsShowFailure(String placementId, UnityAds.UnityAdsShowError error, String message) {
+                                                      android.util.Log.e("UnityAds", "Show Failed: " + message);
+                                                      if (bridge != null && bridge.getWebView() != null) {
+                                                          bridge.getWebView().evaluateJavascript("window.dispatchEvent(new CustomEvent('unityAdFallback'))", null);
+                                                      }
+                                                  }
 
-                                        @Override
-                                        public void onUnityAdsShowComplete(String placementId, UnityAds.UnityAdsShowCompletionState state) {
-                                            if (state == UnityAds.UnityAdsShowCompletionState.COMPLETED) {
-                                                if (bridge != null && bridge.getWebView() != null) {
-                                                    bridge.getWebView().evaluateJavascript("window.dispatchEvent(new CustomEvent('unityAdRewarded'))", null);
-                                                }
-                                            } else {
-                                                if (bridge != null && bridge.getWebView() != null) {
-                                                    bridge.getWebView().evaluateJavascript("window.dispatchEvent(new CustomEvent('unityAdFallback'))", null);
-                                                }
-                                            }
-                                        }
-                                    });
-                                }
+                                                  @Override
+                                                  public void onUnityAdsShowStart(String placementId) {}
 
-                                @Override
-                                public void onUnityAdsFailedToLoad(String placementId, UnityAds.UnityAdsLoadError error, String message) {
-                                    android.util.Log.e("UnityAds", "Load Failed: " + message);
-                                    if (bridge != null && bridge.getWebView() != null) {
-                                        bridge.getWebView().evaluateJavascript("window.dispatchEvent(new CustomEvent('unityAdFallback'))", null);
-                                    }
-                                }
-                            });
-                        }
-                    });
-                }
-            }, "AndroidAds");
-        }
+                                                  @Override
+                                                  public void onUnityAdsShowClick(String placementId) {}
 
-        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
-            @Override
-            public void handleOnBackPressed() {
-                if (bridge != null && bridge.getWebView() != null && bridge.getWebView().canGoBack()) {
-                    bridge.getWebView().goBack();
-                } else {
-                    if (backPressedTime + 2000 > System.currentTimeMillis()) {
-                        finish();
-                    } else {
-                        Toast.makeText(MainActivity.this, "Presiona atrás otra vez para salir", Toast.LENGTH_SHORT).show();
-                        backPressedTime = System.currentTimeMillis();
-                    }
-                }
-            }
-        });
-    }
-"""
+                                                  @Override
+                                                  public void onUnityAdsShowComplete(String placementId, UnityAds.UnityAdsShowCompletionState state) {
+                                                      if (state == UnityAds.UnityAdsShowCompletionState.COMPLETED) {
+                                                          if (bridge != null && bridge.getWebView() != null) {
+                                                              bridge.getWebView().evaluateJavascript("window.dispatchEvent(new CustomEvent('unityAdRewarded'))", null);
+                                                          }
+                                                      } else {
+                                                          if (bridge != null && bridge.getWebView() != null) {
+                                                              bridge.getWebView().evaluateJavascript("window.dispatchEvent(new CustomEvent('unityAdFallback'))", null);
+                                                          }
+                                                      }
+                                                  }
+                                              });
+                                          }
+
+                                          @Override
+                                          public void onUnityAdsFailedToLoad(String placementId, UnityAds.UnityAdsLoadError error, String message) {
+                                              android.util.Log.e("UnityAds", "Load Failed: " + message);
+                                              if (bridge != null && bridge.getWebView() != null) {
+                                                  bridge.getWebView().evaluateJavascript("window.dispatchEvent(new CustomEvent('unityAdFallback'))", null);
+                                              }
+                                          }
+                                      });
+                                  }
+                              });
+                          }
+                      }, "AndroidAds");
+                  }
+
+                  // Back (Triangle) button: close modals -> return to Videos tab -> 2s double-back Toast to exit
+                  getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+                      @Override
+                      public void handleOnBackPressed() {
+                          if (bridge != null && bridge.getWebView() != null) {
+                              bridge.getWebView().evaluateJavascript(
+                                  "(function(){ return window.__vrHandleAndroidBack ? window.__vrHandleAndroidBack() : false; })()",
+                                  value -> {
+                                      if ("true".equals(value)) {
+                                          return;
+                                      }
+                                      runOnUiThread(() -> handleExitDoubleBack());
+                                  }
+                              );
+                          } else {
+                              handleExitDoubleBack();
+                          }
+                      }
+                  });
+              }
+          """
                   if "public class MainActivity" in code:
                       parts = code.split("public class MainActivity", 1)
                       class_decl = parts[1].split("{", 1)
                       code = parts[0] + "public class MainActivity" + class_decl[0] + "{" + body + class_decl[1]
                       with open(path, "w", encoding="utf-8") as f:
                           f.write(code)
-                      print(f"Successfully injected Unity Ads & OnBackPressedCallback into {path}")
+                      print(f"Successfully injected Unity Ads, WindowCompat & OnBackPressedCallback into {path}")
           PYEOF
 
-      - name: Configure hardware acceleration and official VibeRush launcher icons
+      - name: Configure deep link, system navigation bars, hardware acceleration and VibeRush icons
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
           if [ -f "$MANIFEST" ]; then
@@ -223,16 +248,42 @@ import com.unity3d.ads.UnityAdsShowOptions;
           with open(path, "r", encoding="utf-8") as f:
               xml = f.read()
 
-          def ensure_hw_accel(match):
+          def ensure_activity_attrs(match):
               tag = match.group(0)
               if "android:hardwareAccelerated=" in tag:
-                  return re.sub(r'android:hardwareAccelerated="[^"]*"', 'android:hardwareAccelerated="true"', tag)
-              return tag.replace("<activity", '<activity\n            android:hardwareAccelerated="true"', 1)
+                  tag = re.sub(r'android:hardwareAccelerated="[^"]*"', 'android:hardwareAccelerated="true"', tag)
+              else:
+                  tag = tag.replace("<activity", '<activity\n            android:hardwareAccelerated="true"', 1)
 
-          xml = re.sub(r'<activity\b[^>]*>', ensure_hw_accel, xml, count=1)
+              if "android:windowSoftInputMode=" in tag:
+                  tag = re.sub(r'android:windowSoftInputMode="[^"]*"', 'android:windowSoftInputMode="adjustResize"', tag)
+              else:
+                  tag = tag.replace("<activity", '<activity\n            android:windowSoftInputMode="adjustResize"', 1)
+
+              if "android:launchMode=" in tag:
+                  tag = re.sub(r'android:launchMode="[^"]*"', 'android:launchMode="singleTask"', tag)
+              else:
+                  tag = tag.replace("<activity", '<activity\n            android:launchMode="singleTask"', 1)
+
+              return tag
+
+          xml = re.sub(r'<activity\b[^>]*>', ensure_activity_attrs, xml, count=1)
+
+          # Add OAuth deep-link intent-filter for org.dpdns.viberushtech.app://login-callback
+          if 'android:scheme="org.dpdns.viberushtech.app"' not in xml:
+              intent_filter = """
+                      <intent-filter>
+                          <action android:name="android.intent.action.VIEW" />
+                          <category android:name="android.intent.category.DEFAULT" />
+                          <category android:name="android.intent.category.BROWSABLE" />
+                          <data android:scheme="org.dpdns.viberushtech.app" android:host="login-callback" />
+                      </intent-filter>
+                  </activity>"""
+              xml = re.sub(r'</activity>', intent_filter, xml, count=1)
+
           with open(path, "w", encoding="utf-8") as f:
               f.write(xml)
-          print("Updated AndroidManifest.xml with android:hardwareAccelerated=\"true\"")
+          print("Updated AndroidManifest.xml with hardwareAccelerated, adjustResize, singleTask, and OAuth deep-link intent-filter")
           PYEOF
           fi
 

@@ -673,7 +673,7 @@ export function ShortsFeed({
   );
 
   return (
-    <div className="relative flex h-[calc(100dvh-64px-env(safe-area-inset-bottom,0px))] w-full max-w-full flex-col overflow-hidden bg-black text-white lg:h-screen lg:flex-row">
+    <div className="relative flex h-[calc(100dvh-64px-max(0.5rem,env(safe-area-inset-bottom,0px)))] w-full max-w-full flex-col overflow-hidden bg-black text-white lg:h-screen lg:flex-row">
       {/* Full-Screen Video Feed Area (edge-to-edge on mobile, TikTok / Reel Rush style) */}
       <div className="relative flex h-full min-w-0 max-w-full flex-1 overflow-hidden bg-black">
         {/* Top-left floating dark circular reward ring widget */}

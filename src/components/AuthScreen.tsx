@@ -11,10 +11,8 @@ import {
   Sun,
   User,
 } from 'lucide-react';
-import { Capacitor } from '@capacitor/core';
-import { Browser } from '@capacitor/browser';
 import { LegalDocType, LegalModal } from './LegalModal';
-import { supabase } from '../lib/supabase';
+import { signInWithGoogle, supabase } from '../lib/supabase';
 import { PAYPAL_LOGO_SRC } from '../types';
 
 type AuthMethod = 'email' | 'phone';
@@ -245,30 +243,14 @@ export function AuthScreen({ darkMode, onToggleTheme, onAuthSuccess }: AuthScree
 
     setLoading(true);
     try {
-      const isNative = Capacitor.isNativePlatform();
-      const redirectTo = isNative ? 'https://viberushtech.dpdns.org' : window.location.origin;
-
-      const { data, error: oauthError } = await supabase.auth.signInWithOAuth({
-        provider: 'google',
-        options: {
-          redirectTo,
-          skipBrowserRedirect: isNative,
-          queryParams: {
-            prompt: 'select_account',
-          },
-        },
-      });
+      const { error: oauthError, isNative } = await signInWithGoogle();
       if (oauthError) {
         setError(translateAuthError(oauthError.message));
         setLoading(false);
         return;
       }
 
-      if (isNative && data?.url) {
-        await Browser.open({
-          url: data.url,
-          presentationStyle: 'popover',
-        });
+      if (isNative) {
         setLoading(false);
       }
     } catch {
@@ -278,9 +260,9 @@ export function AuthScreen({ darkMode, onToggleTheme, onAuthSuccess }: AuthScree
   };
 
   return (
-    <div className="pt-safe pb-safe flex min-h-screen flex-col bg-[#F5F6F8] text-slate-900 dark:bg-[#0B0D12] dark:text-slate-50">
+    <div className="pb-safe flex min-h-screen flex-col bg-[#F5F6F8] text-slate-900 dark:bg-[#0B0D12] dark:text-slate-50">
       {/* Top minimal bar */}
-      <header className="mx-auto flex w-full max-w-6xl items-center justify-between px-6 py-4">
+      <header className="mx-auto flex w-full max-w-6xl items-center justify-between px-6 pb-4 pt-[max(1rem,env(safe-area-inset-top))]">
         <span className="whitespace-nowrap text-xl font-extrabold tracking-tight text-slate-900 dark:text-white">
           Vibe<span className="text-rose-600 dark:text-rose-500">Rush</span>
         </span>
