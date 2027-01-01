@@ -10,7 +10,6 @@
     <meta name="monetag" content="fb6191e5650ba76e7f5c652608e1253d">
     <meta name="74e15d2fe70d331f22ad4a9bdc84a1c4cef01098" content="74e15d2fe70d331f22ad4a9bdc84a1c4cef01098" />
     <meta name="clckd" content="7dc6d70795632c9c63beb436e5b534a" />
-    <script id="aclib" type="text/javascript" src="//acscdn.com/script/aclib.js" async></script>
     <title>VibeRush — Gana puntos y retira por PayPal</title>
     <meta
       name="description"
@@ -31,30 +30,5 @@
   <body>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
-    <script type="text/javascript">
-      (function () {
-        var ran = false;
-        function startAdCash() {
-          if (ran) return;
-          try {
-            if (window.aclib && typeof window.aclib.runAutoTag === 'function') {
-              ran = true;
-              window.aclib.runAutoTag({ zoneId: 's5soslfana' });
-            }
-          } catch (e) {
-            // Keep app navigation unaffected if blocked by network/adblocker
-          }
-        }
-        var script = document.getElementById('aclib');
-        if (script) {
-          script.addEventListener('load', startAdCash);
-        }
-        if (document.readyState === 'complete') {
-          startAdCash();
-        } else {
-          window.addEventListener('load', startAdCash);
-        }
-      })();
-    </script>
   </body>
 </html>

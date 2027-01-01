@@ -236,12 +236,19 @@ export default function App() {
     };
 
     // Exposed so MainActivity.java OnBackPressedCallback can close modals / return to Videos
-    // before showing the 2s double-back Toast and exiting cleanly.
+    // via either window.dispatchEvent(new Event('androidBack')) or window.__vrHandleAndroidBack().
     window.__vrHandleAndroidBack = handleBackAction;
+    const onAndroidBackEvent = (e: Event) => {
+      if (handleBackAction()) {
+        e.preventDefault();
+      }
+    };
+    window.addEventListener('androidBack', onAndroidBackEvent);
 
     if (!Capacitor.isNativePlatform()) {
       return () => {
         delete window.__vrHandleAndroidBack;
+        window.removeEventListener('androidBack', onAndroidBackEvent);
       };
     }
 
@@ -322,6 +329,7 @@ export default function App() {
 
     return () => {
       delete window.__vrHandleAndroidBack;
+      window.removeEventListener('androidBack', onAndroidBackEvent);
       void backPromise.then((handle) => handle.remove()).catch(() => {});
       void urlPromise.then((handle) => handle.remove()).catch(() => {});
     };

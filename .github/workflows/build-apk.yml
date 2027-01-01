@@ -98,7 +98,8 @@ jobs:
                   pkg_match = re.search(r'^\s*package\s+[^;]+;\s*', code, flags=re.MULTILINE)
                   pkg_line = pkg_match.group(0) if pkg_match else ""
                   code_no_pkg = code.replace(pkg_line, "", 1) if pkg_match else code
-                  imports = """import android.os.Bundle;
+                  imports = """import android.content.Intent;
+          import android.os.Bundle;
           import android.widget.Toast;
           import android.webkit.JavascriptInterface;
           import androidx.activity.OnBackPressedCallback;
@@ -208,24 +209,18 @@ jobs:
                       }, "AndroidAds");
                   }
 
-                  // Back (Triangle) button: close modals / return to Videos -> WebView goBack -> 2s double-back Toast to exit
+                  // Back (Triangle) button: dispatch androidBack event (close modals / return to Videos) -> double-back Toast to exit
                   getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
                       @Override
                       public void handleOnBackPressed() {
                           if (bridge != null && bridge.getWebView() != null) {
                               bridge.getWebView().evaluateJavascript(
-                                  "(function(){ return window.__vrHandleAndroidBack ? window.__vrHandleAndroidBack() : false; })()",
+                                  "(function(){ var ev = new Event('androidBack', { cancelable: true }); var notCancelled = window.dispatchEvent(ev); if (!notCancelled) return true; return window.__vrHandleAndroidBack ? window.__vrHandleAndroidBack() : false; })()",
                                   value -> {
                                       if ("true".equals(value)) {
                                           return;
                                       }
-                                      runOnUiThread(() -> {
-                                          if (bridge.getWebView().canGoBack()) {
-                                              bridge.getWebView().goBack();
-                                          } else {
-                                              handleExitDoubleBack();
-                                          }
-                                      });
+                                      runOnUiThread(() -> handleExitDoubleBack());
                                   }
                               );
                           } else {
@@ -233,6 +228,15 @@ jobs:
                           }
                       }
                   });
+              }
+
+              @Override
+              protected void onNewIntent(Intent intent) {
+                  super.onNewIntent(intent);
+                  setIntent(intent);
+                  if (bridge != null) {
+                      bridge.onNewIntent(intent);
+                  }
               }
           """
                   if "public class MainActivity" in code:
