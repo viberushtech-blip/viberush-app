@@ -208,7 +208,7 @@ jobs:
                       }, "AndroidAds");
                   }
 
-                  // Back (Triangle) button: close modals -> return to Videos tab -> 2s double-back Toast to exit
+                  // Back (Triangle) button: close modals / return to Videos -> WebView goBack -> 2s double-back Toast to exit
                   getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
                       @Override
                       public void handleOnBackPressed() {
@@ -219,7 +219,13 @@ jobs:
                                       if ("true".equals(value)) {
                                           return;
                                       }
-                                      runOnUiThread(() -> handleExitDoubleBack());
+                                      runOnUiThread(() -> {
+                                          if (bridge.getWebView().canGoBack()) {
+                                              bridge.getWebView().goBack();
+                                          } else {
+                                              handleExitDoubleBack();
+                                          }
+                                      });
                                   }
                               );
                           } else {

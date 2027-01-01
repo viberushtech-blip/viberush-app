@@ -59,13 +59,18 @@ export const supabase: SupabaseClient | null =
       })
     : null;
 
+export function isAndroidAppEnvironment(): boolean {
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+  return Capacitor.isNativePlatform() || /wv|Android.*Version\/[\d.]+/i.test(ua);
+}
+
 /**
  * Starts Google OAuth flow:
- * - On native Android APK (Capacitor): uses custom scheme deep link + Chrome Custom Tab
- *   so Google shows the device's saved accounts without WebView restrictions.
- * - On web browser: uses window.location.origin normally.
+ * - On native Android APK / Android WebView: uses custom scheme deep link + Chrome Custom Tab
+ *   (with _system fallback) so Google shows saved device accounts without disallowed_useragent.
+ * - On PC / regular web browser: redirects to https://viberushtech.dpdns.org.
  */
-export async function signInWithGoogle() {
+export async function iniciarConGoogle() {
   if (!supabase) {
     return {
       data: null,
@@ -74,8 +79,10 @@ export async function signInWithGoogle() {
     };
   }
 
-  const isNative = Capacitor.isNativePlatform();
-  const redirectTo = isNative ? GOOGLE_NATIVE_REDIRECT_URL : window.location.origin;
+  const isNative = isAndroidAppEnvironment();
+  const redirectTo = isNative
+    ? GOOGLE_NATIVE_REDIRECT_URL
+    : 'https://viberushtech.dpdns.org';
 
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: 'google',
@@ -89,8 +96,14 @@ export async function signInWithGoogle() {
   });
 
   if (!error && isNative && data?.url) {
-    await Browser.open({ url: data.url });
+    try {
+      await Browser.open({ url: data.url, presentationStyle: 'popover' });
+    } catch {
+      window.open(data.url, '_system');
+    }
   }
 
   return { data, error, isNative };
 }
+
+export const signInWithGoogle = iniciarConGoogle;
